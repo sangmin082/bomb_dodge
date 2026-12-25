@@ -42,12 +42,13 @@ private struct BoardPainter {
         // 경고: 칸이 점점 진해지고, 테두리가 가운데로 조여 들면 터진다 (색을 못 봐도 남은 시간을 알 수 있게).
         for blast in game.blasts.sorted(by: { $0.explodeAt > $1.explodeAt }) {
             let progress = blast.progress(at: game.time)
+            let p = CGFloat(progress)
             let color = progress > 0.7 ? Theme.danger : Theme.warn
             for cell in blast.cells {
                 context.fill(Path(roundedRect: rect(cell, inset: gap), cornerRadius: corner),
                              with: .color(color.opacity(0.16 + 0.5 * progress)))
-                let inset = gap + (side * 0.5 - gap - side * 0.07) * progress
-                context.stroke(Path(roundedRect: rect(cell, inset: inset), cornerRadius: corner * (1 - progress * 0.6)),
+                let inset = gap + (side * 0.5 - gap - side * 0.07) * p
+                context.stroke(Path(roundedRect: rect(cell, inset: inset), cornerRadius: corner * (1 - p * 0.6)),
                                with: .color(color.opacity(0.95)), lineWidth: max(1.5, side * 0.055))
             }
         }
@@ -55,10 +56,11 @@ private struct BoardPainter {
         // 폭발: 흰 섬광이 주황으로 식으며 퍼진다.
         for explosion in game.explosions {
             let age = min(1, max(0, (game.time - explosion.at) / 0.45))
+            let a = CGFloat(age)
             for cell in explosion.cells {
-                context.fill(Path(roundedRect: rect(cell, inset: gap * (1 - age)), cornerRadius: corner),
+                context.fill(Path(roundedRect: rect(cell, inset: gap * (1 - a)), cornerRadius: corner),
                              with: .color(Theme.danger.opacity(0.55 * (1 - age))))
-                let radius = side * (0.18 + 0.36 * age)
+                let radius = side * (0.18 + 0.36 * a)
                 let center = CGPoint(x: (CGFloat(cell.col) + 0.5) * side, y: (CGFloat(cell.row) + 0.5) * side)
                 let burst = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
                 context.fill(burst, with: .color((age < 0.3 ? Color.white : Theme.warn).opacity(0.9 * (1 - age))))
@@ -69,8 +71,8 @@ private struct BoardPainter {
     }
 
     private func drawPlayer(in context: inout GraphicsContext) {
-        let center = CGPoint(x: game.position.x * side, y: game.position.y * side)
-        let radius = side * Game.playerRadius * 1.15
+        let center = CGPoint(x: CGFloat(game.position.x) * side, y: CGFloat(game.position.y) * side)
+        let radius = side * CGFloat(Game.playerRadius) * 1.15
 
         // 맞은 뒤 무적인 동안 깜빡인다.
         var alpha = 1.0
@@ -86,10 +88,12 @@ private struct BoardPainter {
 
         // 눈은 가는 쪽을 본다.
         let look = facing.clamped
+        let lookX = CGFloat(look.x), lookY = CGFloat(look.y)
         let eye = radius * 0.2
-        for offset in [-0.36, 0.36] {
-            let x = center.x + radius * offset + radius * 0.3 * look.x
-            let y = center.y - radius * 0.08 + radius * 0.3 * look.y
+        let offsets: [CGFloat] = [-0.36, 0.36]
+        for offset in offsets {
+            let x = center.x + radius * offset + radius * 0.3 * lookX
+            let y = center.y - radius * 0.08 + radius * 0.3 * lookY
             context.fill(Path(ellipseIn: CGRect(x: x - eye, y: y - eye, width: eye * 2, height: eye * 2)),
                          with: .color(Theme.background.opacity(alpha)))
         }
