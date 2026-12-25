@@ -33,7 +33,7 @@ final class GameModel {
 
     private(set) var level = 1
     private(set) var lives = Game.maxLives
-    private(set) var pattern: Pattern
+    private(set) var pattern: BlastPattern
     private(set) var phase = Phase.playing
     /// 맞은 횟수 — 판 흔들기 애니메이션의 기준값
     private(set) var hitCount = 0

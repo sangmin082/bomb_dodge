@@ -38,14 +38,14 @@ final class EngineTests: XCTestCase {
 
     func testNewPatternAppearsAtItsUnlockLevel() {
         var rng = SeededRandom(seed: 1)
-        for pattern in Pattern.allCases {
+        for pattern in BlastPattern.allCases {
             XCTAssertEqual(WaveFactory.make(level: pattern.unlockLevel, rng: &rng).pattern, pattern)
         }
     }
 
     func testPatternsDoNotRepeatAndStayUnlocked() {
         var rng = SeededRandom(seed: 7)
-        var previous: Pattern?
+        var previous: BlastPattern?
         for level in 1...80 {
             let pattern = WaveFactory.pattern(level: level, previous: previous, rng: &rng)
             XCTAssertLessThanOrEqual(pattern.unlockLevel, level)
@@ -65,7 +65,7 @@ final class EngineTests: XCTestCase {
         for seed in 1...12 {
             var rng = SeededRandom(seed: UInt64(seed))
             for level in stride(from: 1, through: 90, by: 3) {
-                for pattern in Pattern.allCases {
+                for pattern in BlastPattern.allCases {
                     let wave = WaveFactory.make(pattern: pattern, level: level, rng: &rng)
                     XCTAssertFalse(wave.steps.isEmpty)
                     XCTAssertEqual(wave.steps.map(\.at), wave.steps.map(\.at).sorted())

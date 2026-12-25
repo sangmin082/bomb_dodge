@@ -34,7 +34,7 @@ struct WaveStep: Equatable {
     var explodeAt: Double { at + warn }
 }
 
-enum Pattern: String, CaseIterable {
+enum BlastPattern: String, CaseIterable {
     case scatter    // 무작위 칸
     case rows       // 가로줄 번갈아
     case columns    // 세로줄 번갈아
@@ -64,7 +64,7 @@ enum Pattern: String, CaseIterable {
 }
 
 struct Wave: Equatable {
-    var pattern: Pattern
+    var pattern: BlastPattern
     var steps: [WaveStep]
 
     /// 마지막 폭발이 터지는 시각
@@ -79,18 +79,18 @@ enum WaveFactory {
         max(0.62, 1.5 - 0.03 * Double(level - 1))
     }
 
-    static func pattern(level: Int, previous: Pattern?, rng: inout SeededRandom) -> Pattern {
-        if let fresh = Pattern.allCases.first(where: { $0.unlockLevel == level }) { return fresh }
-        let pool = Pattern.allCases.filter { $0.unlockLevel <= level && $0 != previous }
+    static func pattern(level: Int, previous: BlastPattern?, rng: inout SeededRandom) -> BlastPattern {
+        if let fresh = BlastPattern.allCases.first(where: { $0.unlockLevel == level }) { return fresh }
+        let pool = BlastPattern.allCases.filter { $0.unlockLevel <= level && $0 != previous }
         return pool.isEmpty ? .scatter : rng.pick(pool)
     }
 
-    static func make(level: Int, previous: Pattern? = nil, rng: inout SeededRandom) -> Wave {
+    static func make(level: Int, previous: BlastPattern? = nil, rng: inout SeededRandom) -> Wave {
         let pattern = pattern(level: level, previous: previous, rng: &rng)
         return make(pattern: pattern, level: level, rng: &rng)
     }
 
-    static func make(pattern: Pattern, level: Int, rng: inout SeededRandom) -> Wave {
+    static func make(pattern: BlastPattern, level: Int, rng: inout SeededRandom) -> Wave {
         for attempt in 0..<10 {
             let slack = 1 + 0.15 * Double(attempt)
             let wave = build(pattern, level: level, slack: slack, rng: &rng)
@@ -103,7 +103,7 @@ enum WaveFactory {
 
     // MARK: - 패턴별 생성
 
-    private static func build(_ pattern: Pattern, level: Int, slack: Double, rng: inout SeededRandom) -> Wave {
+    private static func build(_ pattern: BlastPattern, level: Int, slack: Double, rng: inout SeededRandom) -> Wave {
         let warn = warnTime(level: level) * slack
         var steps: [WaveStep] = []
 

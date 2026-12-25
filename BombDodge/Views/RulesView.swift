@@ -23,7 +23,7 @@ struct RulesView: View {
                         Text("패턴")
                             .font(.system(.headline, design: .rounded))
                             .foregroundStyle(Theme.warn)
-                        ForEach(Pattern.allCases, id: \.self) { pattern in
+                        ForEach(BlastPattern.allCases, id: \.self) { pattern in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text(pattern.label)
                                     .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -67,7 +67,7 @@ struct RulesView: View {
     }
 }
 
-extension Pattern {
+extension BlastPattern {
     var explanation: LocalizedStringKey {
         switch self {
         case .scatter: return "무작위 칸이 한꺼번에 터집니다."

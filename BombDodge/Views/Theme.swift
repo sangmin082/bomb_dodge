@@ -44,7 +44,7 @@ struct Shake: GeometryEffect {
 }
 
 /// 엔진 타입의 화면 표기 (엔진은 UI·현지화와 분리되어 있음)
-extension Pattern {
+extension BlastPattern {
     var label: LocalizedStringKey {
         switch self {
         case .scatter: return "여기저기"
