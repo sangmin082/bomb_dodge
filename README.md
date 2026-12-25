@@ -2,7 +2,7 @@
 
 경고가 뜬 칸을 피해 끝까지 살아남는 게임. SwiftUI로 만든 네이티브 iOS 앱.
 
-- Bundle ID: `com.bombdodge.game`
+- Bundle ID: `com.poktanpihagi.game`
 - 한국어/영어 · 인터넷 없이 동작 (광고·결제 없음)
 
 ## 게임 규칙

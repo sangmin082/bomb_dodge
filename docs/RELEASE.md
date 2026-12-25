@@ -9,7 +9,7 @@
 
 서명은 다른 앱들과 같은 **fastlane match** 저장소(`sangmin082/ios-certificates`)를 씁니다.
 - 기존 배포 인증서를 재사용합니다.
-- 이 앱(`com.bombdodge.game`)의 App Store 프로파일은 첫 실행 때 match가 만들어 저장소에 추가합니다.
+- 이 앱(`com.poktanpihagi.game`)의 App Store 프로파일은 첫 실행 때 match가 만들어 저장소에 추가합니다.
 
 ## 필요한 시크릿 (이 저장소)
 
