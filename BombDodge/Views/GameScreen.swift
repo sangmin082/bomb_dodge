@@ -1,42 +1,41 @@
 import SwiftUI
 
-/// 게임 화면: 위에 단계·목숨, 가운데 판. 화면 아무 곳이나 끌면 그 자리가 조이스틱이 된다.
+/// 게임 화면: 위에 스테이지·목숨·진행 막대, 아래에 길.
 struct GameScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var model = GameModel()
-    @State private var stickOrigin: CGPoint?
-    @State private var stickOffset = CGSize.zero
+    @State private var model: GameModel
 
-    /// 이만큼 끌면 최고 속도
-    private let stickRadius: CGFloat = 46
+    init(stage: Int) {
+        _model = State(initialValue: GameModel(stage: stage))
+    }
+
+    private var world: World { World.of(stage: model.stage) }
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            world.background.ignoresSafeArea()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 0) {
                 hud
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+                    .background(Theme.cream.ignoresSafeArea(edges: .top))
+                    .overlay(alignment: .bottom) { Theme.ink.frame(height: 3) }
+
                 BoardView(model: model)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Theme.board).padding(-6))
                     .modifier(Shake(animatableData: CGFloat(model.hitCount)))
                     .animation(.linear(duration: 0.35), value: model.hitCount)
-                    .padding(.horizontal, 6)
-                Text("화면 아무 곳이나 끌어서 움직이세요")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSoft)
-                Spacer(minLength: 0)
+                    .overlay(alignment: .bottom) { hint }
+                    .ignoresSafeArea(edges: .bottom)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-
-            joystick
 
             if model.phase == .paused { pauseOverlay }
-            if model.phase == .over { overOverlay }
+            if model.phase == .failed { failedOverlay }
+            if model.phase == .cleared { clearedOverlay }
         }
-        .contentShape(Rectangle())
-        .gesture(drag)
+        .animation(.easeOut(duration: 0.2), value: model.phase)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
         .onChange(of: scenePhase) { _, phase in
@@ -44,91 +43,64 @@ struct GameScreen: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .defersSystemGestures(on: .bottom)
     }
 
     // MARK: - 위쪽 정보
 
     private var hud: some View {
-        HStack(alignment: .center) {
-            Button {
-                Haptics.tap()
-                model.pause()
-            } label: {
-                Image(systemName: "pause.fill")
-                    .font(.title3)
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Theme.cell))
-            }
-            .accessibilityLabel("일시정지")
-            .accessibilityIdentifier("pause")
-
-            Spacer()
-
-            VStack(spacing: 2) {
-                Text("단계 \(model.level)")
-                    .font(.system(.title2, design: .rounded, weight: .heavy))
-                    .foregroundStyle(Theme.text)
-                    .contentTransition(.numericText())
-                    .accessibilityIdentifier("level")
-                Text(model.pattern.label)
-                    .font(.system(.footnote, design: .rounded, weight: .semibold))
-                    .foregroundStyle(Theme.warn)
-            }
-            .animation(.snappy, value: model.level)
-
-            Spacer()
-
-            HStack(spacing: 4) {
-                ForEach(0..<Game.maxLives, id: \.self) { index in
-                    Image(systemName: index < model.lives ? "heart.fill" : "heart")
-                        .foregroundStyle(index < model.lives ? Theme.danger : Theme.textSoft)
+        VStack(spacing: 8) {
+            HStack(alignment: .center) {
+                Button {
+                    Haptics.tap()
+                    model.pause()
+                } label: {
+                    Image(systemName: "pause.fill")
                 }
+                .buttonStyle(ChunkyButtonStyle(fill: Theme.paper, compact: true))
+                .accessibilityLabel("일시정지")
+                .accessibilityIdentifier("pause")
+
+                Spacer()
+
+                VStack(spacing: 0) {
+                    Text("스테이지 \(model.stage)")
+                        .font(Theme.title(22))
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityIdentifier("stage")
+                    Text(world.name)
+                        .font(.system(.caption, design: .rounded, weight: .bold))
+                        .foregroundStyle(Theme.inkSoft)
+                }
+
+                Spacer()
+
+                HStack(spacing: 3) {
+                    ForEach(0..<Game.maxLives, id: \.self) { index in
+                        Image(index < model.lives ? "heart_on" : "heart_off")
+                            .resizable()
+                            .frame(width: 26, height: 26)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("목숨 \(model.lives)")
+                .accessibilityIdentifier("lives")
             }
-            .font(.title3)
-            .frame(minWidth: 44, alignment: .trailing)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("목숨 \(model.lives)")
-            .accessibilityIdentifier("lives")
+            CourseProgressBar(model: model)
         }
     }
 
-    // MARK: - 조이스틱
-
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                guard model.phase == .playing else { return }
-                stickOrigin = value.startLocation
-                let dx = value.translation.width / stickRadius
-                let dy = value.translation.height / stickRadius
-                let vector = Vec(x: Double(dx), y: Double(dy)).clamped
-                stickOffset = CGSize(width: CGFloat(vector.x) * stickRadius, height: CGFloat(vector.y) * stickRadius)
-                model.input = vector
-            }
-            .onEnded { _ in
-                stickOrigin = nil
-                stickOffset = .zero
-                model.input = .zero
-            }
-    }
-
     @ViewBuilder
-    private var joystick: some View {
-        if let origin = stickOrigin, model.phase == .playing {
-            ZStack {
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.25), lineWidth: 2)
-                    .background(Circle().fill(Color.white.opacity(0.06)))
-                    .frame(width: stickRadius * 2.4, height: stickRadius * 2.4)
-                Circle()
-                    .fill(Theme.player.opacity(0.55))
-                    .frame(width: 44, height: 44)
-                    .offset(stickOffset)
-            }
-            .position(origin)
-            .allowsHitTesting(false)
+    private var hint: some View {
+        if model.stage <= 2, !model.hasMoved, model.phase == .playing {
+            Text("가고 싶은 칸을 누르세요. 깃발까지 가면 성공!")
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .background(Capsule().fill(Theme.paper).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2.5)))
+                .padding(.bottom, 44)
+                .allowsHitTesting(false)
+                .transition(.opacity)
         }
     }
 
@@ -137,62 +109,85 @@ struct GameScreen: View {
     private var pauseOverlay: some View {
         overlayCard {
             Text("일시정지")
-                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                .foregroundStyle(Theme.text)
+                .font(Theme.title(32))
+                .foregroundStyle(Theme.ink)
             Button("계속하기") {
                 Haptics.tap()
                 model.resume()
             }
-            .buttonStyle(ArcadeButtonStyle(filled: true))
+            .buttonStyle(ChunkyButtonStyle())
             .accessibilityIdentifier("resume")
-            Button("그만하기") { dismiss() }
-                .buttonStyle(ArcadeButtonStyle())
+            Button("처음부터") {
+                Haptics.tap()
+                model.restart()
+            }
+            .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
+            Button("지도로") { dismiss() }
+                .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
+                .accessibilityIdentifier("to-map")
         }
     }
 
-    private var overOverlay: some View {
+    private var failedOverlay: some View {
         overlayCard {
-            Text(model.isNewBest ? LocalizedStringKey("새 기록!") : LocalizedStringKey("게임 오버"))
-                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                .foregroundStyle(model.isNewBest ? Theme.warn : Theme.text)
-                .accessibilityIdentifier("over-title")
-            HStack(spacing: 28) {
-                stat("통과한 단계", model.cleared)
-                stat("최고 기록", Records.best)
-            }
-            .padding(.vertical, 6)
+            Image("boom")
+                .resizable()
+                .frame(width: 96, height: 96)
+            Text("펑! 실패")
+                .font(Theme.title(32))
+                .foregroundStyle(Theme.ink)
+                .accessibilityIdentifier("failed-title")
             Button("다시 하기") {
                 Haptics.tap()
                 model.restart()
             }
-            .buttonStyle(ArcadeButtonStyle(filled: true))
+            .buttonStyle(ChunkyButtonStyle())
             .accessibilityIdentifier("retry")
-            Button("처음으로") { dismiss() }
-                .buttonStyle(ArcadeButtonStyle())
+            Button("지도로") { dismiss() }
+                .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
         }
     }
 
-    private func stat(_ title: LocalizedStringKey, _ value: Int) -> some View {
-        VStack(spacing: 4) {
-            Text(title)
-                .font(.footnote)
-                .foregroundStyle(Theme.textSoft)
-            Text("\(value)")
-                .font(.system(size: 40, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.text)
+    private var clearedOverlay: some View {
+        overlayCard {
+            Text("스테이지 \(model.stage) 성공!")
+                .font(Theme.title(28))
+                .foregroundStyle(Theme.ink)
+                .accessibilityIdentifier("cleared-title")
+            StarRow(stars: model.stars, size: 64)
+                .accessibilityElement()
+                .accessibilityLabel("별 \(model.stars)")
+                .accessibilityIdentifier("earned-stars")
+            Text(model.stars == 3 ? LocalizedStringKey("한 번도 안 맞았어요!") : LocalizedStringKey("안 맞고 깨면 별 3개"))
+                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .foregroundStyle(Theme.inkSoft)
+            if model.hasNextStage {
+                Button("다음 스테이지") {
+                    Haptics.tap()
+                    model.nextStage()
+                }
+                .buttonStyle(ChunkyButtonStyle())
+                .accessibilityIdentifier("next")
+            }
+            Button("다시 하기") {
+                Haptics.tap()
+                model.restart()
+            }
+            .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
+            Button("지도로") { dismiss() }
+                .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
         }
     }
 
     private func overlayCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Theme.ink.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 14) {
                 content()
             }
             .padding(24)
             .frame(maxWidth: 320)
-            .background(RoundedRectangle(cornerRadius: 22).fill(Theme.board)
-                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.hairline, lineWidth: 1)))
+            .modifier(PaperCard())
             .padding(24)
         }
         .transition(.opacity)

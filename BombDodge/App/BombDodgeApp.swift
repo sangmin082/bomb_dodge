@@ -2,10 +2,14 @@ import SwiftUI
 
 @main
 struct BombDodgeApp: App {
+    init() {
+        LaunchOptions.resetIfAsked()
+    }
+
     var body: some Scene {
         WindowGroup {
-            HomeView()
-                .preferredColorScheme(.dark)
+            MapView()
+                .preferredColorScheme(.light)
         }
     }
 }

@@ -1,12 +1,12 @@
 import Foundation
 
-/// 경고가 뜬(곧 터질) 폭발
+/// 폭탄이 놓인(곧 터질) 칸들
 struct Blast: Equatable {
     var cells: Set<Cell>
     var warnedAt: Double
     var explodeAt: Double
 
-    /// 0(경고 시작) → 1(폭발)
+    /// 0(폭탄이 놓임) → 1(폭발)
     func progress(at time: Double) -> Double {
         let span = explodeAt - warnedAt
         return span <= 0 ? 1 : min(1, max(0, (time - warnedAt) / span))
@@ -20,114 +20,142 @@ struct Explosion: Equatable {
 }
 
 enum GameEvent: Equatable {
-    case warned
-    case exploded
     case hit(livesLeft: Int)
-    case levelUp(Int)
-    case lifeGained
-    case gameOver
+    case checkpoint
+    case cleared(stars: Int)
+    case failed
 }
 
-/// 게임 한 판의 상태와 진행. 화면과 무관하게 `step`만으로 굴러간다.
+/// 스테이지 한 판의 상태와 진행. 화면과 무관하게 `step`만으로 굴러간다.
 struct Game {
+    enum State: Equatable {
+        case playing, cleared, failed
+    }
+
     /// 초당 이동 칸 수
     static let speed = 4.5
     static let maxLives = 3
     /// 맞은 뒤 무적 시간
     static let graceTime = 1.5
-    /// 웨이브 사이 쉬는 시간
-    static let restTime = 0.7
-    /// 이 단계 수마다 목숨 하나를 돌려준다.
-    static let lifeEvery = 10
-    /// 플레이어 반지름 (칸 단위) — 판 밖으로 나가지 않게 막는 데 쓴다.
-    static let playerRadius = 0.3
 
-    private(set) var rng: SeededRandom
+    let course: Course
     private(set) var time: Double = 0
-    private(set) var level = 1
     private(set) var lives = Game.maxLives
-    private(set) var position = Vec.center(of: Board.center)
+    private(set) var position: Vec
+    /// 가고 있는 칸
+    private(set) var target: Cell?
+    /// 마지막으로 움직인 방향 (길이 1)
+    private(set) var facing = Vec(x: 0, y: -1)
     private(set) var blasts: [Blast] = []
     private(set) var explosions: [Explosion] = []
-    private(set) var wave: Wave
-    private(set) var waveStart: Double
-    private(set) var nextStep = 0
+    /// 맞으면 돌아갈 자리
+    private(set) var checkpoint: Cell
     private(set) var invulnerableUntil: Double = 0
-    private(set) var lastHitAt: Double = -10
-    private(set) var isOver = false
+    private(set) var state = State.playing
+    /// 구간·폭발마다 다음에 놓을 폭탄의 차례
+    private var nextBlast: [[Int]]
 
-    init(seed: UInt64, startDelay: Double = 1.2) {
-        var rng = SeededRandom(seed: seed)
-        wave = WaveFactory.make(level: 1, rng: &rng)
-        self.rng = rng
-        waveStart = startDelay
+    init(course: Course) {
+        self.course = course
+        position = Vec.center(of: course.start)
+        checkpoint = course.checkpoint(forRow: course.start.row)
+        // 처음부터 경고 시간을 다 채울 수 없는 폭발은 한 주기 건너뛴다.
+        nextBlast = course.zones.map { zone in
+            zone.beats.map { zone.explodeTime($0, 0) >= zone.warn ? 0 : 1 }
+        }
     }
 
-    /// 깬 웨이브 수 = 점수
-    var cleared: Int { level - 1 }
-    var playerCell: Cell { position.cell }
+    init(stage: Int) {
+        self.init(course: Course(stage: stage))
+    }
+
+    var playerCell: Cell {
+        var cell = position.cell
+        cell.row = min(course.rows - 1, max(0, cell.row))
+        return cell
+    }
+
     var isInvulnerable: Bool { time < invulnerableUntil }
+    var isMoving: Bool { target != nil }
+    /// 깼을 때의 별: 남은 목숨
+    var stars: Int { state == .cleared ? lives : 0 }
 
-    /// 지금 보이는 폭발 예정 (자동 조종·테스트용)
-    var threats: [Threat] { blasts.map { Threat(cells: $0.cells, at: $0.explodeAt) } }
+    /// 이 칸으로 걸어간다. 길 밖이면 가장 가까운 칸으로.
+    mutating func go(to cell: Cell) {
+        guard state == .playing else { return }
+        target = Cell(min(Board.cols - 1, max(0, cell.col)), min(course.rows - 1, max(0, cell.row)))
+    }
 
-    /// dt초만큼 진행한다. input은 길이 1 이하의 방향(조이스틱).
+    /// dt초만큼 진행한다.
     @discardableResult
-    mutating func step(dt: Double, input: Vec) -> [GameEvent] {
-        guard !isOver, dt > 0 else { return [] }
+    mutating func step(dt: Double) -> [GameEvent] {
+        guard state == .playing, dt > 0 else { return [] }
         var events: [GameEvent] = []
         time += dt
 
-        // 이동
-        let move = input.clamped
-        let r = Game.playerRadius
-        position.x = min(Double(Board.cols) - r, max(r, position.x + move.x * Game.speed * dt))
-        position.y = min(Double(Board.rows) - r, max(r, position.y + move.y * Game.speed * dt))
+        // 이동: 목표 칸의 가운데까지 곧게 걷는다.
+        if let target {
+            let goal = Vec.center(of: target)
+            let delta = Vec(x: goal.x - position.x, y: goal.y - position.y)
+            let distance = delta.length
+            let reach = Game.speed * dt
+            if distance <= reach {
+                position = goal
+                self.target = nil
+            } else {
+                facing = Vec(x: delta.x / distance, y: delta.y / distance)
+                position.x += facing.x * reach
+                position.y += facing.y * reach
+            }
+        }
 
-        // 새 경고
-        while nextStep < wave.steps.count, waveStart + wave.steps[nextStep].at <= time {
-            let step = wave.steps[nextStep]
-            let warnedAt = waveStart + step.at
-            blasts.append(Blast(cells: step.shape.resolve(player: playerCell),
-                                warnedAt: warnedAt, explodeAt: warnedAt + step.warn))
-            nextStep += 1
-            events.append(.warned)
+        let cell = playerCell
+        if course.isGoal(row: cell.row) {
+            state = .cleared
+            events.append(.cleared(stars: lives))
+            return events
+        }
+        if course.isSafe(row: cell.row) {
+            let reached = course.checkpoint(forRow: cell.row)
+            if reached.row < checkpoint.row {
+                checkpoint = reached
+                events.append(.checkpoint)
+            }
+        }
+
+        // 새 폭탄
+        for (z, zone) in course.zones.enumerated() {
+            for (b, beat) in zone.beats.enumerated() {
+                while zone.explodeTime(beat, nextBlast[z][b]) - zone.warn <= time {
+                    let explodeAt = zone.explodeTime(beat, nextBlast[z][b])
+                    blasts.append(Blast(cells: beat.cells, warnedAt: explodeAt - zone.warn, explodeAt: explodeAt))
+                    nextBlast[z][b] += 1
+                }
+            }
         }
 
         // 폭발
         let due = blasts.filter { $0.explodeAt <= time }
         if !due.isEmpty {
             blasts.removeAll { $0.explodeAt <= time }
-            events.append(.exploded)
             for blast in due {
                 explosions.append(Explosion(cells: blast.cells, at: time))
-                if blast.cells.contains(playerCell), !isInvulnerable {
+                if blast.cells.contains(cell), !isInvulnerable, state == .playing {
                     lives -= 1
-                    lastHitAt = time
-                    invulnerableUntil = time + Game.graceTime
                     events.append(.hit(livesLeft: lives))
                     if lives <= 0 {
-                        isOver = true
-                        events.append(.gameOver)
-                        return events
+                        state = .failed
+                        events.append(.failed)
+                    } else {
+                        // 마지막 안전지대에서 다시 시작한다.
+                        position = Vec.center(of: checkpoint)
+                        target = nil
+                        invulnerableUntil = time + Game.graceTime
                     }
                 }
             }
         }
         explosions.removeAll { time - $0.at > 0.6 }
-
-        // 웨이브가 끝나면 잠깐 쉬고 다음 단계
-        if nextStep >= wave.steps.count, blasts.isEmpty, time >= waveStart + wave.duration + Game.restTime {
-            level += 1
-            events.append(.levelUp(level))
-            if level % Game.lifeEvery == 1, lives < Game.maxLives {
-                lives += 1
-                events.append(.lifeGained)
-            }
-            wave = WaveFactory.make(level: level, previous: wave.pattern, rng: &rng)
-            waveStart = time
-            nextStep = 0
-        }
         return events
     }
 }
