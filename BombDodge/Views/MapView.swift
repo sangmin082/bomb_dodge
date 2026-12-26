@@ -6,7 +6,7 @@ private struct StagePick: Identifiable {
     var id: Int { stage }
 }
 
-/// 첫 화면: 스테이지 지도. 세계마다 구불구불한 길에 스테이지 10개가 놓인다.
+/// 첫 화면: 스테이지 지도. 세계마다 구불구불한 길에 스테이지 10개가 놓이고, 아래에서 위로 올라간다.
 struct MapView: View {
     @State private var pick: StagePick?
     @State private var showRules = false
@@ -22,7 +22,8 @@ struct MapView: View {
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(World.all, id: \.index) { world in
+                        // 1스테이지가 맨 아래, 위로 올라갈수록 뒤 스테이지
+                        ForEach(World.all.reversed(), id: \.index) { world in
                             WorldSection(world: world, current: current) { stage in
                                 Haptics.tap()
                                 pick = StagePick(stage: stage)
@@ -31,9 +32,10 @@ struct MapView: View {
                     }
                     .padding(.bottom, 110)
                 }
+                .defaultScrollAnchor(.bottom)
                 .onAppear {
-                    // 처음에는 맨 위(1스테이지)가 그대로 보인다.
-                    if current > 2 { reader.scrollTo("stage-\(current)", anchor: .center) }
+                    // 처음에는 맨 아래(1스테이지)가 그대로 보인다.
+                    if current > 3 { reader.scrollTo("stage-\(current)", anchor: .center) }
                 }
                 .onChange(of: current) { _, stage in
                     withAnimation { reader.scrollTo("stage-\(stage)", anchor: .center) }
@@ -127,33 +129,15 @@ private struct WorldSection: View {
 
     private var earned: Int { stages.reduce(0) { $0 + StageProgress.stars($1) } }
 
+    private var height: CGFloat { 56 + CGFloat(stages.count - 1) * spacing + 76 }
+
+    /// 첫 스테이지가 맨 아래, 위로 올라간다.
     private func point(_ index: Int, width: CGFloat) -> CGPoint {
-        CGPoint(x: width * bends[index % bends.count], y: 56 + CGFloat(index) * spacing)
+        CGPoint(x: width * bends[index % bends.count], y: height - 76 - CGFloat(index) * spacing)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(verbatim: "\(world.index + 1)")
-                    .font(Theme.title(18))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Theme.paper).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 2.5)))
-                Text(world.name)
-                    .font(Theme.title(22))
-                    .foregroundStyle(Theme.ink)
-                Spacer()
-                Image("star_on").resizable().frame(width: 20, height: 20)
-                Text(verbatim: "\(earned) / \(stages.count * 3)")
-                    .font(Theme.title(15))
-                    .foregroundStyle(Theme.ink)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .background(world.tile.0)
-            .overlay(alignment: .top) { Theme.ink.frame(height: 3) }
-            .overlay(alignment: .bottom) { Theme.ink.frame(height: 3) }
-
             GeometryReader { proxy in
                 let width = proxy.size.width
                 ZStack {
@@ -179,8 +163,30 @@ private struct WorldSection: View {
                     }
                 }
             }
-            .frame(height: 56 + CGFloat(stages.count - 1) * spacing + 76)
+            .frame(height: height)
             .background(world.background)
+
+            // 이름표는 세계 입구(아래쪽)에 둔다.
+            HStack {
+                Text(verbatim: "\(world.index + 1)")
+                    .font(Theme.title(18))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.paper).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 2.5)))
+                Text(world.name)
+                    .font(Theme.title(22))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Image("star_on").resizable().frame(width: 20, height: 20)
+                Text(verbatim: "\(earned) / \(stages.count * 3)")
+                    .font(Theme.title(15))
+                    .foregroundStyle(Theme.ink)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(world.tile.0)
+            .overlay(alignment: .top) { Theme.ink.frame(height: 3) }
+            .overlay(alignment: .bottom) { Theme.ink.frame(height: 3) }
         }
     }
 }
