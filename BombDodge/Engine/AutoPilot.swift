@@ -1,37 +1,39 @@
 import Foundation
 
-/// 보이는 경고만 보고 피하는 자동 조종. 첫 화면의 시범 플레이와 "피할 수 있는 판인지" 검증하는 테스트에 쓴다.
+/// 스스로 골인 지점까지 가는 자동 조종. 지도의 시범과 "지나갈 수 있는 길인지" 검증하는 테스트에 쓴다.
+/// 안전지대에서 구간 바로 아래까지 올라간 뒤, `Solver`가 찾은 길을 한 칸씩 따라간다.
 struct AutoPilot {
     private var path: [Cell] = []
     private var plannedAt: Double = 0
-    private var seen: [Threat] = []
-    private var stale = true
+    private var lives = -1
 
     init() {}
 
-    /// 이번 프레임의 조이스틱 입력
-    mutating func input(for game: Game) -> Vec {
-        let threats = game.threats
-        if threats != seen {
-            // 폭발이 터져서 줄어든 것뿐이면 길을 그대로 따라간다.
-            let added = threats.contains { !seen.contains($0) }
-            seen = threats
-            if added || path.isEmpty { stale = true }
+    /// 지금 가야 할 칸
+    mutating func target(for game: Game) -> Cell {
+        // 맞아서 돌아갔으면 길을 다시 찾는다.
+        if game.lives != lives {
+            lives = game.lives
+            path = []
         }
-        // 칸 사이를 건너는 중에는 길이 안 나올 수 있다. 그때는 가던 길을 마저 가고 다음 프레임에 다시 찾는다.
-        if stale, let fresh = Solver.plan(from: game.playerCell, threats: threats, now: game.time) {
-            path = fresh
-            plannedAt = game.time
-            stale = false
+        if !path.isEmpty {
+            let index = Int((game.time - plannedAt) / Solver.tick) + 1
+            if index < path.count { return path[index] }
+            path = []
         }
-        let index = min(path.count - 1, max(0, Int((game.time - plannedAt) / Solver.tick) + 1))
-        let target = path.isEmpty ? Vec.center(of: Board.center) : Vec.center(of: path[index])
-        let dx = target.x - game.position.x
-        let dy = target.y - game.position.y
-        let distance = (dx * dx + dy * dy).squareRoot()
-        if distance < 0.02 { return .zero }
-        // 가까우면 지나치지 않게 속도를 줄인다.
-        let scale = min(1, distance / (Game.speed / 60)) / distance
-        return Vec(x: dx * scale, y: dy * scale)
+
+        let cell = game.playerCell
+        let zone = game.course.zone(atRow: cell.row) ?? game.course.zoneAbove(row: cell.row)
+        guard let zone else { return Cell(cell.col, 0) }
+
+        if !zone.contains(row: cell.row) {
+            // 구간 바로 아랫줄까지 올라가서 멈춘 뒤 길을 찾는다.
+            let entry = Cell(cell.col, zone.bottom + 1)
+            if cell != entry || game.isMoving { return entry }
+        }
+        guard let route = Solver.route(through: zone, from: cell, at: game.time) else { return cell }
+        path = route
+        plannedAt = game.time
+        return route[min(1, route.count - 1)]
     }
 }

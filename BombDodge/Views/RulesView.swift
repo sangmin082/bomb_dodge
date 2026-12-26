@@ -6,40 +6,28 @@ struct RulesView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    section("기본", [
-                        "화면 아무 곳이나 누른 채 끌면 그 방향으로 움직입니다. 멀리 끌수록 빨라집니다.",
-                        "칸에 경고가 뜨고 테두리가 가운데로 조여 들면 그 칸이 터집니다.",
-                        "터지는 순간 그 칸에 서 있으면 목숨을 하나 잃습니다. 목숨은 3개입니다.",
-                        "맞은 직후에는 잠깐 깜빡이며 무적이 됩니다.",
+                VStack(alignment: .leading, spacing: 24) {
+                    section("player", "움직이기", [
+                        "가고 싶은 칸을 누르면 그 칸까지 걸어갑니다.",
+                        "누른 채 끌면 손가락을 따라갑니다.",
+                        "맨 아래에서 출발해 맨 위 깃발까지 가면 성공입니다.",
                     ])
-                    section("단계", [
-                        "폭발 한 묶음을 버티면 다음 단계로 넘어갑니다.",
-                        "단계가 오를수록 경고 시간이 짧아지고 새로운 패턴이 나옵니다.",
-                        "10단계를 넘길 때마다 잃은 목숨이 하나 돌아옵니다.",
-                        "통과한 단계 수가 기록입니다.",
+                    section("bomb", "폭탄", [
+                        "폭탄이 놓인 칸은 둘레의 흰 고리가 다 줄어들면 터집니다.",
+                        "터지는 순간 그 칸에 서 있으면 목숨을 하나 잃고, 마지막으로 밟은 안전지대로 돌아갑니다.",
+                        "폭탄은 구간마다 정해진 박자로 되풀이됩니다. 잠깐 지켜보고 박자를 읽으세요.",
+                        "색이 다른 두 줄은 안전지대입니다. 여기서는 터지지 않습니다.",
                     ])
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("패턴")
-                            .font(.system(.headline, design: .rounded))
-                            .foregroundStyle(Theme.warn)
-                        ForEach(BlastPattern.allCases, id: \.self) { pattern in
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(pattern.label)
-                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(Theme.text)
-                                    .frame(width: 92, alignment: .leading)
-                                Text(pattern.explanation)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Theme.textSoft)
-                            }
-                        }
-                    }
+                    section("star_on", "별", [
+                        "목숨은 3개입니다. 다 잃으면 실패입니다.",
+                        "깼을 때 남은 목숨만큼 별을 받습니다. 한 번도 안 맞으면 별 3개!",
+                        "스테이지를 깨면 다음 스테이지가 열립니다.",
+                    ])
                 }
                 .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Theme.background)
+            .background(Theme.cream)
             .navigationTitle("규칙")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -48,38 +36,24 @@ struct RulesView: View {
                 }
             }
         }
-        .tint(Theme.warn)
+        .tint(Theme.ink)
     }
 
-    private func section(_ title: LocalizedStringKey, _ lines: [LocalizedStringKey]) -> some View {
+    private func section(_ image: String, _ title: LocalizedStringKey, _ lines: [LocalizedStringKey]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(.headline, design: .rounded))
-                .foregroundStyle(Theme.warn)
+            HStack(spacing: 10) {
+                Image(image).resizable().frame(width: 40, height: 40)
+                Text(title)
+                    .font(Theme.title(22))
+                    .foregroundStyle(Theme.ink)
+            }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: "•").foregroundStyle(Theme.textSoft)
-                    Text(line).foregroundStyle(Theme.text)
+                    Text(verbatim: "•").foregroundStyle(Theme.inkSoft)
+                    Text(line).foregroundStyle(Theme.ink)
                 }
-                .font(.subheadline)
+                .font(.system(.subheadline, design: .rounded, weight: .medium))
             }
-        }
-    }
-}
-
-extension BlastPattern {
-    var explanation: LocalizedStringKey {
-        switch self {
-        case .scatter: return "무작위 칸이 한꺼번에 터집니다."
-        case .rows: return "가로줄이 한 줄 걸러 번갈아 터집니다."
-        case .columns: return "세로줄이 한 줄 걸러 번갈아 터집니다."
-        case .checker: return "체크무늬로 번갈아 터집니다."
-        case .cross: return "내가 선 가로줄과 세로줄이 통째로 터집니다."
-        case .sweep: return "한쪽 끝에서 줄이 차례로 밀려옵니다. 터진 뒤쪽으로 넘어가세요."
-        case .ring: return "바깥에서 조여 오거나 가운데에서 퍼져 나갑니다."
-        case .chase: return "내 둘레가 계속 터집니다. 멈추지 마세요."
-        case .slalom: return "줄마다 뚫린 틈을 따라 빠져나가세요."
-        case .islands: return "몇 칸만 남기고 전부 터집니다. 안전한 칸으로 달리세요."
         }
     }
 }

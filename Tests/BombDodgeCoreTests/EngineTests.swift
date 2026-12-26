@@ -3,203 +3,199 @@ import XCTest
 
 final class EngineTests: XCTestCase {
 
-    // MARK: - 판
+    private let frame = 1.0 / 60
 
-    func testBoard() {
-        XCTAssertEqual(Board.all.count, 63)
-        XCTAssertEqual(Set(Board.all).count, 63)
-        XCTAssertEqual(Board.neighbors(of: Cell(0, 0)).count, 2)
-        XCTAssertEqual(Board.neighbors(of: Board.center).count, 4)
-        XCTAssertEqual(Board.ring(of: Cell(0, 4)), 0)
-        XCTAssertEqual(Board.ring(of: Board.center), Board.maxRing)
-        XCTAssertEqual(Vec(x: 3.2, y: 8.99).cell, Cell(3, 8))
-        XCTAssertEqual(Vec(x: -1, y: 20).cell, Cell(0, 8))
-    }
+    // MARK: - 길
 
     func testSeededRandomIsStable() {
         var a = SeededRandom(seed: 42), b = SeededRandom(seed: 42), c = SeededRandom(seed: 43)
         let xs = (0..<20).map { _ in a.int(1000) }
         XCTAssertEqual(xs, (0..<20).map { _ in b.int(1000) })
         XCTAssertNotEqual(xs, (0..<20).map { _ in c.int(1000) })
-        XCTAssertEqual(Set(a.shuffled(Board.all)), Set(Board.all))
     }
 
-    // MARK: - 모양
+    func testCourseLayout() {
+        for stage in 1...Course.stageCount {
+            let course = Course(stage: stage)
+            XCTAssertEqual(course, Course(stage: stage), "같은 번호면 같은 길")
+            XCTAssertFalse(course.zones.isEmpty)
+            // 골인 지점과 출발점은 안전지대
+            XCTAssertTrue(course.isSafe(row: 0) && course.isSafe(row: 1))
+            XCTAssertTrue(course.isSafe(row: course.rows - 1) && course.isSafe(row: course.rows - 2))
+            XCTAssertTrue(course.isGoal(row: 1) && !course.isGoal(row: 2))
 
-    func testTargetedShapes() {
-        let cross = BlastShape.crossOnPlayer.resolve(player: Cell(2, 3))
-        XCTAssertEqual(cross.count, Board.cols + Board.rows - 1)
-        XCTAssertTrue(cross.contains(Cell(2, 8)) && cross.contains(Cell(6, 3)))
-        XCTAssertEqual(BlastShape.aroundPlayer(radius: 1).resolve(player: Cell(3, 4)).count, 9)
-        XCTAssertEqual(BlastShape.aroundPlayer(radius: 1).resolve(player: Cell(0, 0)).count, 4)
-    }
-
-    // MARK: - 웨이브
-
-    func testNewPatternAppearsAtItsUnlockLevel() {
-        var rng = SeededRandom(seed: 1)
-        for pattern in BlastPattern.allCases {
-            XCTAssertEqual(WaveFactory.make(level: pattern.unlockLevel, rng: &rng).pattern, pattern)
-        }
-    }
-
-    func testPatternsDoNotRepeatAndStayUnlocked() {
-        var rng = SeededRandom(seed: 7)
-        var previous: BlastPattern?
-        for level in 1...80 {
-            let pattern = WaveFactory.pattern(level: level, previous: previous, rng: &rng)
-            XCTAssertLessThanOrEqual(pattern.unlockLevel, level)
-            if level > 3 { XCTAssertNotEqual(pattern, previous) }
-            previous = pattern
-        }
-    }
-
-    func testWarnTimeShrinksButNotBelowFloor() {
-        XCTAssertEqual(WaveFactory.warnTime(level: 1), 1.5)
-        XCTAssertLessThan(WaveFactory.warnTime(level: 10), WaveFactory.warnTime(level: 1))
-        XCTAssertEqual(WaveFactory.warnTime(level: 500), 0.62)
-    }
-
-    /// 모든 패턴·단계에서: 순서대로 뜨고, 매 폭발마다 안전한 칸이 남고, 어느 칸에서 시작해도 피할 길이 있다.
-    func testEveryWaveIsSurvivableFromEverywhere() {
-        for seed in 1...12 {
-            var rng = SeededRandom(seed: UInt64(seed))
-            for level in stride(from: 1, through: 90, by: 3) {
-                for pattern in BlastPattern.allCases {
-                    let wave = WaveFactory.make(pattern: pattern, level: level, rng: &rng)
-                    XCTAssertFalse(wave.steps.isEmpty)
-                    XCTAssertEqual(wave.steps.map(\.at), wave.steps.map(\.at).sorted())
-                    for step in wave.steps {
-                        XCTAssertGreaterThanOrEqual(step.warn, 0.6, "\(pattern) L\(level)")
-                        XCTAssertLessThan(step.shape.resolve(player: Board.center).count, Board.all.count)
-                    }
-                    XCTAssertTrue(Solver.survivableFromEverywhere(wave), "\(pattern) L\(level) seed \(seed)")
+            var below = course.rows
+            for zone in course.zones {
+                // 구간 사이마다 안전지대 두 줄
+                XCTAssertEqual(below - zone.bottom - 1, Course.safeRows, "stage \(stage)")
+                XCTAssertGreaterThanOrEqual(zone.height, 4)
+                below = zone.top
+                for beat in zone.beats {
+                    XCTAssertFalse(beat.cells.isEmpty)
+                    XCTAssertTrue(beat.cells.allSatisfy { zone.contains(row: $0.row) && course.contains($0) })
+                    XCTAssertTrue(beat.phase >= 0 && beat.phase < 1)
+                    XCTAssertLessThan(beat.cells.count, zone.height * Board.cols, "한 번에 전부 터지지는 않는다")
                 }
+                XCTAssertGreaterThanOrEqual(zone.warn, 0.45, "stage \(stage) \(zone.pattern)")
+                XCTAssertLessThanOrEqual(zone.warn, zone.period * 0.55 + 1e-9)
+            }
+            XCTAssertEqual(below, Course.safeRows)
+        }
+    }
+
+    func testNewPatternAppearsFirstAtItsUnlockStage() {
+        for pattern in ZonePattern.allCases {
+            XCTAssertEqual(Course(stage: pattern.unlockStage).zones.first?.pattern, pattern)
+            for stage in 1..<pattern.unlockStage {
+                XCTAssertFalse(Course(stage: stage).zones.contains { $0.pattern == pattern })
             }
         }
     }
 
-    // MARK: - 회피 계산
-
-    func testSolverSeesNoEscapeWhenThereIsNone() {
-        // 전부 터지면 어디서도 못 산다.
-        let everything = [Threat(cells: Set(Board.all), at: 1)]
-        XCTAssertTrue(Solver.survivable(everything).values.allSatisfy { !$0 })
-        XCTAssertNil(Solver.plan(from: Board.center, threats: everything, now: 0))
-
-        // 한 칸만 남기고 금방 터지면 그 근처에서만 산다.
-        let safe = Cell(0, 0)
-        let result = Solver.survivable([Threat(cells: Set(Board.all).subtracting([safe]), at: 0.6)])
-        XCTAssertEqual(result[safe], true)
-        XCTAssertEqual(result[Cell(1, 0)], true)
-        XCTAssertEqual(result[Cell(6, 8)], false)
+    func testCoursesGetLonger() {
+        XCTAssertEqual(Course(stage: 1).zones.count, 1)
+        XCTAssertEqual(Course(stage: 60).zones.count, 6)
+        XCTAssertGreaterThan(Course(stage: 60).rows, Course(stage: 1).rows)
+        XCTAssertEqual(Course(stage: 1).world, 0)
+        XCTAssertEqual(Course(stage: 10).world, 0)
+        XCTAssertEqual(Course(stage: 11).world, 1)
+        XCTAssertEqual(Course(stage: 60).world, 5)
     }
 
-    func testPlanEndsOnASafeCell() {
-        let safe = Cell(5, 1)
-        let threats = [Threat(cells: Set(Board.all).subtracting([safe]), at: 3)]
-        let path = Solver.plan(from: Cell(1, 7), threats: threats, now: 0)
-        XCTAssertEqual(path?.first, Cell(1, 7))
-        // 터지는 순간에는 안전한 칸에 있다.
-        XCTAssertEqual(path?[Int(3 / Solver.tick)], safe)
-        // 한 번에 한 칸씩만 옮긴다.
-        for (a, b) in zip(path ?? [], (path ?? []).dropFirst()) {
+    func testCheckpointAndProgress() {
+        let course = Course(stage: 8)
+        XCTAssertEqual(course.checkpoint(forRow: course.rows - 2), Cell(3, course.rows - 1))
+        let zone = course.zones[0]
+        XCTAssertEqual(course.checkpoint(forRow: zone.top - 2), Cell(3, zone.top - 1))
+        XCTAssertEqual(course.zoneAbove(row: course.rows - 1), zone)
+        XCTAssertEqual(course.zoneAbove(row: zone.top - 1), course.zones[1])
+        XCTAssertNil(course.zoneAbove(row: 1))
+        XCTAssertEqual(course.progress(y: Double(course.rows) - 0.5), 0)
+        XCTAssertEqual(course.progress(y: 0.5), 1)
+    }
+
+    // MARK: - 길 찾기
+
+    func testEveryZoneIsTraversable() {
+        for stage in 1...Course.stageCount {
+            for zone in Course(stage: stage).zones {
+                XCTAssertTrue(Solver.traversable(zone), "stage \(stage) \(zone.pattern)")
+                XCTAssertEqual(zone.period / Solver.tick, (zone.period / Solver.tick).rounded(), accuracy: 1e-6)
+            }
+        }
+    }
+
+    func testSolverSeesNoRouteThroughAWallThatNeverRests() {
+        // 구간 전체를 덮는 벽이 틱마다 터지면 지나갈 수 없다.
+        let cells = Set((0..<Board.cols).map { Cell($0, 5) })
+        let period = Solver.quantize(Solver.tick * 4)
+        let beats = (0..<4).map { Beat(phase: Double($0) / 4, cells: cells) }
+        let wall = Zone(pattern: .rows, top: 5, height: 1, period: period, warn: 0.1, beats: beats)
+        XCTAssertFalse(Solver.traversable(wall))
+
+        // 가끔만 터지면 지나갈 수 있고, 길은 한 칸씩 이어진다.
+        let slow = Zone(pattern: .rows, top: 5, height: 1, period: Solver.quantize(2), warn: 0.5,
+                        beats: [Beat(phase: 0, cells: cells)])
+        let route = Solver.route(through: slow, from: Cell(3, 6), at: 0)
+        XCTAssertEqual(route?.first, Cell(3, 6))
+        XCTAssertEqual(route?.last?.row, 4)
+        for (a, b) in zip(route ?? [], (route ?? []).dropFirst()) {
             XCTAssertLessThanOrEqual(a.distance(to: b), 1)
         }
     }
 
     // MARK: - 게임 진행
 
-    func testStandingStillGetsHitAndEventuallyLoses() {
-        var game = Game(seed: 5)
+    func testWalksToTappedCellAndStops() {
+        var game = Game(stage: 1)
+        let start = game.course.start
+        game.go(to: Cell(start.col + 2, start.row - 1))
+        XCTAssertTrue(game.isMoving)
+        for _ in 0..<60 { game.step(dt: frame) }
+        XCTAssertFalse(game.isMoving)
+        XCTAssertEqual(game.position, Vec.center(of: Cell(start.col + 2, start.row - 1)))
+        // 길 밖을 눌러도 길 안에 머문다.
+        game.go(to: Cell(99, 999))
+        for _ in 0..<120 { game.step(dt: frame) }
+        XCTAssertEqual(game.playerCell, Cell(Board.cols - 1, game.course.rows - 1))
+    }
+
+    func testStartZoneIsSafeForever() {
+        var game = Game(stage: 30)
+        for _ in 0..<(60 * 30) { game.step(dt: frame) }
+        XCTAssertEqual(game.lives, Game.maxLives)
+        XCTAssertEqual(game.state, .playing)
+    }
+
+    func testStandingInAZoneLosesALifeAndReturnsToCheckpoint() {
+        var game = Game(stage: 1)
+        let zone = game.course.zones[0]
+        game.go(to: Cell(3, zone.bottom))
         var hits = 0
-        var over = false
-        for _ in 0..<(60 * 600) where !over {
-            for event in game.step(dt: 1.0 / 60, input: .zero) {
-                if case .hit = event { hits += 1 }
-                if event == .gameOver { over = true }
+        for _ in 0..<(60 * 20) where hits == 0 {
+            for event in game.step(dt: frame) {
+                if case .hit(let left) = event {
+                    hits += 1
+                    XCTAssertEqual(left, Game.maxLives - 1)
+                }
             }
         }
-        XCTAssertTrue(over)
-        XCTAssertTrue(game.isOver)
+        XCTAssertEqual(hits, 1)
+        XCTAssertEqual(game.playerCell, game.course.start)
+        XCTAssertTrue(game.isInvulnerable)
+        XCTAssertFalse(game.isMoving)
+    }
+
+    func testThreeHitsFail() {
+        var game = Game(stage: 1)
+        let zone = game.course.zones[0]
+        var events: [GameEvent] = []
+        for _ in 0..<(60 * 120) where game.state == .playing {
+            if !game.isMoving, !game.isInvulnerable { game.go(to: Cell(3, zone.bottom)) }
+            events += game.step(dt: frame)
+        }
+        XCTAssertEqual(game.state, .failed)
         XCTAssertEqual(game.lives, 0)
-        XCTAssertGreaterThanOrEqual(hits, Game.maxLives)
+        XCTAssertEqual(events.last, .failed)
+        XCTAssertEqual(game.stars, 0)
         // 끝난 뒤에는 더 진행하지 않는다.
         let time = game.time
-        XCTAssertEqual(game.step(dt: 1, input: .zero), [])
+        XCTAssertEqual(game.step(dt: 1), [])
         XCTAssertEqual(game.time, time)
     }
 
-    func testPlayerStaysOnBoard() {
-        var game = Game(seed: 1)
-        for _ in 0..<120 { game.step(dt: 1.0 / 60, input: Vec(x: -5, y: -5)) }
-        XCTAssertEqual(game.playerCell, Cell(0, 0))
-        XCTAssertGreaterThanOrEqual(game.position.x, Game.playerRadius)
-        for _ in 0..<300 where !game.isOver { game.step(dt: 1.0 / 60, input: Vec(x: 1, y: 1)) }
-        XCTAssertLessThanOrEqual(game.position.x, Double(Board.cols) - Game.playerRadius)
-        XCTAssertLessThanOrEqual(game.position.y, Double(Board.rows) - Game.playerRadius)
-    }
-
-    func testGraceAfterHit() {
-        var game = Game(seed: 5)
-        var hitTimes: [Double] = []
-        while !game.isOver {
-            for event in game.step(dt: 1.0 / 60, input: .zero) {
-                if case .hit = event { hitTimes.append(game.time) }
+    func testBombsAreWarnedBeforeTheyExplode() {
+        var game = Game(stage: 20)
+        for _ in 0..<(60 * 20) {
+            game.step(dt: frame)
+            for blast in game.blasts {
+                let zone = game.course.zone(atRow: blast.cells.first!.row)!
+                XCTAssertEqual(blast.explodeAt - blast.warnedAt, zone.warn, accuracy: 1e-9)
+                XCTAssertGreaterThanOrEqual(blast.warnedAt, -1e-9, "경고 없이 터지는 폭탄은 없다")
             }
         }
-        for (a, b) in zip(hitTimes, hitTimes.dropFirst()) {
-            XCTAssertGreaterThanOrEqual(b - a, Game.graceTime - 1e-6)
-        }
     }
 
-    func testSameSeedSameGame() {
-        func run(_ seed: UInt64) -> (Int, Double) {
-            var game = Game(seed: seed)
+    /// 자동 조종이 60개 스테이지를 모두 한 번도 맞지 않고 깬다 = 모든 길이 지나갈 수 있다.
+    func testAutoPilotClearsEveryStageWithoutAHit() {
+        for stage in 1...Course.stageCount {
+            var game = Game(stage: stage)
             var pilot = AutoPilot()
-            for _ in 0..<(60 * 40) { game.step(dt: 1.0 / 60, input: pilot.input(for: game)) }
-            return (game.level, game.position.x)
-        }
-        XCTAssertEqual(run(11).0, run(11).0)
-        XCTAssertEqual(run(11).1, run(11).1)
-    }
-
-    /// 보이는 경고만 보고 움직이는 자동 조종이 한 번도 맞지 않고 60단계까지 간다 = 판이 공정하다.
-    func testAutoPilotSurvivesWithoutAHit() {
-        for seed in 1...25 {
-            var game = Game(seed: UInt64(seed))
-            var pilot = AutoPilot()
+            var checkpoints = 0
             var frames = 0
-            while game.level < 60, !game.isOver, frames < 60 * 60 * 30 {
-                let before = (game.level, game.wave.pattern, game.time)
-                for event in game.step(dt: 1.0 / 60, input: pilot.input(for: game)) {
+            while game.state == .playing, frames < 60 * 60 * 10 {
+                game.go(to: pilot.target(for: game))
+                for event in game.step(dt: frame) {
                     if case .hit = event {
-                        XCTFail("seed \(seed): 단계 \(before.0) \(before.1)에서 맞음 (t=\(before.2))")
-                        return
+                        XCTFail("stage \(stage): \(game.course.zone(atRow: game.playerCell.row)?.pattern.rawValue ?? "?")에서 맞음 (t=\(game.time))")
                     }
+                    if event == .checkpoint { checkpoints += 1 }
                 }
                 frames += 1
             }
-            XCTAssertEqual(game.level, 60, "seed \(seed)")
-            XCTAssertEqual(game.lives, Game.maxLives)
+            XCTAssertEqual(game.state, .cleared, "stage \(stage)")
+            XCTAssertEqual(game.stars, 3, "stage \(stage)")
+            XCTAssertEqual(checkpoints, game.course.zones.count - 1, "stage \(stage)")
         }
-    }
-
-    func testLifeComesBackEveryTenLevels() {
-        var game = Game(seed: 3)
-        var pilot = AutoPilot()
-        var gained = 0
-        var hitOnce = false
-        while game.level < 12, !game.isOver {
-            // 첫 폭발은 일부러 맞는다.
-            let input = hitOnce ? pilot.input(for: game) : Vec.zero
-            for event in game.step(dt: 1.0 / 60, input: input) {
-                if case .hit = event { hitOnce = true }
-                if event == .lifeGained { gained += 1 }
-            }
-            if game.level > 3, !hitOnce { hitOnce = true }
-        }
-        if game.lives == Game.maxLives { XCTAssertGreaterThanOrEqual(gained, 0) }
-        XCTAssertLessThanOrEqual(game.lives, Game.maxLives)
     }
 }

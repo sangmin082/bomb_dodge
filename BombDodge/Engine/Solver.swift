@@ -1,12 +1,7 @@
 import Foundation
 
-/// 폭발 예정: 이 칸들이 at초에 터진다.
-struct Threat: Equatable {
-    var cells: Set<Cell>
-    var at: Double
-}
-
-/// 피할 길이 있는지 따져 보는 계산기.
+/// 폭발 구간을 지나갈 길이 있는지 따져 보는 계산기.
+/// 폭발이 주기적이므로 (칸, 주기 안의 시각)만 보면 된다.
 /// 시간을 잘게 나누고, 한 칸 옮기는 동안에는 떠나는 칸과 가는 칸 둘 다에 걸쳐 있다고 본다(실제보다 불리하게).
 /// 속도도 실제의 80%로 잡아서, 여기서 길이 있으면 사람 손으로도 여유가 조금 있다.
 enum Solver {
@@ -15,105 +10,97 @@ enum Solver {
     static let subticks = 3
     static var tick: Double { moveTime / Double(subticks) }
 
-    /// 틱 k 동안 터지는 칸
-    private static func danger(_ threats: [Threat], from start: Double, ticks: Int) -> [Set<Cell>] {
-        var danger = Array(repeating: Set<Cell>(), count: ticks)
-        for threat in threats {
-            let k = Int(((threat.at - start) / tick).rounded(.down))
-            // 경계에 걸친 폭발은 앞뒤 틱 모두 위험하다고 본다.
-            for index in [k - 1, k, k + 1] where index >= 0 && index < ticks {
-                let lower = start + Double(index) * tick
-                if threat.at >= lower - 1e-9 && threat.at <= lower + tick + 1e-9 {
-                    danger[index].formUnion(threat.cells)
+    /// 주기를 틱의 정수배로 맞춘다.
+    static func quantize(_ period: Double) -> Double {
+        max(1, (period / tick).rounded(.up)) * tick
+    }
+
+    static func ticks(in zone: Zone) -> Int {
+        max(1, Int((zone.period / tick).rounded()))
+    }
+
+    /// 주기 안의 틱마다 터지는 칸
+    static func danger(_ zone: Zone) -> [Set<Cell>] {
+        let count = ticks(in: zone)
+        var danger = Array(repeating: Set<Cell>(), count: count)
+        for beat in zone.beats {
+            let at = beat.phase * zone.period
+            let k = Int((at / tick).rounded(.down))
+            // 경계에 걸친 폭발, 한 프레임 늦게 터지는 폭발까지 앞뒤 틱 모두 위험하다고 본다.
+            for index in [k - 1, k, k + 1] {
+                let lower = Double(index) * tick
+                if at >= lower - 0.02 && at <= lower + tick + 1e-9 {
+                    danger[((index % count) + count) % count].formUnion(beat.cells)
                 }
             }
         }
         return danger
     }
 
-    private static func tickCount(_ threats: [Threat], from start: Double) -> Int {
-        let last = threats.map(\.at).max() ?? start
-        return max(1, Int(((last - start) / tick).rounded(.up)) + 2)
-    }
-
-    /// 시작 시각에 각 칸에 서 있을 때 끝까지 살아남을 길이 있는지
-    static func survivable(_ threats: [Threat], from start: Double = 0) -> [Cell: Bool] {
-        let ticks = tickCount(threats, from: start)
-        let danger = danger(threats, from: start, ticks: ticks)
-        var alive = Array(repeating: Set(Board.all), count: ticks + subticks + 1)
-
-        for k in stride(from: ticks - 1, through: 0, by: -1) {
-            var now = Set<Cell>()
-            for cell in Board.all {
-                if danger[k].contains(cell) { continue }
-                if alive[k + 1].contains(cell) { now.insert(cell); continue }
-                for next in Board.neighbors(of: cell) where alive[min(k + subticks, ticks)].contains(next) {
-                    let span = k..<min(k + subticks, ticks)
-                    if span.allSatisfy({ !danger[$0].contains(cell) && !danger[$0].contains(next) }) {
-                        now.insert(cell)
-                        break
-                    }
-                }
-            }
-            alive[k] = now
+    /// from에서 time에 출발해 구간 위쪽 안전지대(top - 1번 줄)에 닿는 가장 빠른 길.
+    /// 틱마다 있어야 할(향해야 할) 칸의 목록이다. 길이 없으면 nil.
+    static func route(through zone: Zone, from origin: Cell, at time: Double) -> [Cell]? {
+        struct State: Hashable {
+            var cell: Cell
+            var phase: Int
         }
-        return Dictionary(uniqueKeysWithValues: Board.all.map { ($0, alive[0].contains($0)) })
-    }
-
-    /// 칸이 정해진 폭발만 놓고, 어느 칸에서 시작해도 피할 수 있는지.
-    /// 플레이어를 겨냥하는 폭발은 경고 시간이 충분하도록 만들어 두므로 따지지 않는다.
-    static func survivableFromEverywhere(_ wave: Wave) -> Bool {
-        let threats: [Threat] = wave.steps.compactMap { step in
-            if case .cells(let cells) = step.shape { return Threat(cells: cells, at: step.explodeAt) }
-            return nil
+        let count = ticks(in: zone)
+        let danger = danger(zone)
+        let start = Int((time / tick).rounded(.down))
+        func phase(_ k: Int) -> Int { (start + k) % count }
+        func allowed(_ cell: Cell) -> Bool {
+            cell.col >= 0 && cell.col < Board.cols && cell.row >= zone.top - 1 && cell.row <= zone.bottom + 1
         }
-        // 경고가 뜨기 전에는 어디가 터질지 모르므로, 첫 경고가 뜨는 순간부터 센다.
-        let start = wave.steps.map(\.at).min() ?? 0
-        return threats.isEmpty || survivable(threats, from: start).values.allSatisfy { $0 }
-    }
+        guard allowed(origin) else { return nil }
 
-    /// 지금 보이는 폭발을 모두 피하는 길. 틱마다 있어야 할 칸의 목록이다. 길이 없으면 nil.
-    /// 끝났을 때 판 가운데에 가까운 길을 고른다.
-    static func plan(from origin: Cell, threats: [Threat], now: Double) -> [Cell]? {
-        guard !threats.isEmpty else { return [origin] }
-        let ticks = tickCount(threats, from: now)
-        let danger = danger(threats, from: now, ticks: ticks)
+        // arrivals[k]: 틱 k가 시작될 때 처음 닿는 칸과 그 앞 (칸, 틱)
+        var arrivals: [Int: [(cell: Cell, from: Cell, at: Int)]] = [0: [(origin, origin, 0)]]
+        var parent: [Int: [Cell: (Cell, Int)]] = [:]
+        var visited = Set<State>()
+        let horizon = count * (zone.height + 4) * Board.cols + 64
 
-        // best[k][cell]: 틱 k가 시작될 때 cell에 있게 되는 길 중 가장 덜 움직이는 것 (움직인 횟수, 앞 칸, 앞 틱)
-        var best: [[Cell: (moves: Int, from: Cell, at: Int)]] = Array(repeating: [:], count: ticks + 1)
-        best[0][origin] = (0, origin, 0)
+        var k = 0
+        while k <= horizon {
+            defer { k += 1 }
+            guard let batch = arrivals[k] else { continue }
+            arrivals[k] = nil
+            for item in batch {
+                let state = State(cell: item.cell, phase: phase(k))
+                if visited.contains(state) { continue }
+                visited.insert(state)
+                parent[k, default: [:]][item.cell] = (item.from, item.at)
 
-        for k in 0..<ticks {
-            // 사전 순회 순서는 실행마다 달라서, 칸 순서대로 돈다 (같은 판이면 같은 길).
-            for cell in Board.all {
-                guard let state = best[k][cell], !danger[k].contains(cell) else { continue }
-                if state.moves < best[k + 1][cell]?.moves ?? .max {
-                    best[k + 1][cell] = (state.moves, cell, k)
-                }
-                let end = min(k + subticks, ticks)
-                for next in Board.neighbors(of: cell) where state.moves + 1 < best[end][next]?.moves ?? .max {
-                    if (k..<end).allSatisfy({ !danger[$0].contains(cell) && !danger[$0].contains(next) }) {
-                        best[end][next] = (state.moves + 1, cell, k)
+                if item.cell.row == zone.top - 1 {
+                    var path = Array(repeating: item.cell, count: k + 1)
+                    var cell = item.cell
+                    var at = k
+                    while at > 0, let (from, since) = parent[at]?[cell] {
+                        // 옮기는 동안에는 가는 칸을 향한다.
+                        for index in (since + 1)...at { path[index] = cell }
+                        cell = from
+                        at = since
                     }
+                    path[0] = origin
+                    return path
+                }
+
+                if danger[phase(k)].contains(item.cell) { continue }
+                arrivals[k + 1, default: []].append((item.cell, item.cell, k))
+                let neighbors = [Cell(item.cell.col, item.cell.row - 1), Cell(item.cell.col + 1, item.cell.row),
+                                 Cell(item.cell.col - 1, item.cell.row), Cell(item.cell.col, item.cell.row + 1)]
+                for next in neighbors where allowed(next) {
+                    let safe = (k..<(k + subticks)).allSatisfy {
+                        !danger[phase($0)].contains(item.cell) && !danger[phase($0)].contains(next)
+                    }
+                    if safe { arrivals[k + subticks, default: []].append((next, item.cell, k)) }
                 }
             }
         }
+        return nil
+    }
 
-        func rank(_ cell: Cell) -> (Int, Int, Int) {
-            (cell.distance(to: Board.center), best[ticks][cell]?.moves ?? .max, Board.index(cell))
-        }
-        guard let goal = best[ticks].keys.min(by: { rank($0) < rank($1) }) else { return nil }
-
-        var path = Array(repeating: goal, count: ticks + 1)
-        var cell = goal
-        var k = ticks
-        while k > 0, let (_, from, at) = best[k][cell] {
-            // 옮기는 동안에는 가는 칸을 향한다.
-            for index in (at + 1)...k { path[index] = cell }
-            cell = from
-            k = at
-        }
-        path[0] = origin
-        return path
+    /// 아래 안전지대에서 기다리다 들어가면 위 안전지대까지 갈 수 있는지
+    static func traversable(_ zone: Zone) -> Bool {
+        route(through: zone, from: Cell(Board.cols / 2, zone.bottom + 1), at: 0) != nil
     }
 }

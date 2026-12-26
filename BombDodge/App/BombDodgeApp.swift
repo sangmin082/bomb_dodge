@@ -4,8 +4,8 @@ import SwiftUI
 struct BombDodgeApp: App {
     var body: some Scene {
         WindowGroup {
-            HomeView()
-                .preferredColorScheme(.dark)
+            MapView()
+                .preferredColorScheme(.light)
         }
     }
 }

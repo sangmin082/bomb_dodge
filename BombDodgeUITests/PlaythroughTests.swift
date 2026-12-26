@@ -3,7 +3,7 @@ import XCTest
 /// 시뮬레이터에서 실제로 앱을 눌러 보며 주요 흐름을 확인하고 스크린샷을 남긴다.
 /// 스크린샷은 xcresult 첨부로 저장되어 ui-tests 워크플로가 아티팩트로 올린다.
 ///
-/// `-uiTestSeed <n>`으로 판을 고정하고, `-uiTestAutoPilot YES`면 주인공이 스스로 피한다.
+/// `-uiTestAutoPilot YES`면 주인공이 스스로 골인 지점까지 가고, `-stage.stars.<n> <별>`로 깬 기록을 미리 넣는다.
 final class PlaythroughTests: XCTestCase {
 
     private var app: XCUIApplication!
@@ -15,10 +15,13 @@ final class PlaythroughTests: XCTestCase {
 
     // MARK: - 도우미
 
-    private func launch(language: String = "ko", autoPilot: Bool) {
+    private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:]) {
         let locale = language == "ko" ? "ko_KR" : "en_US"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
-                               "-uiTestSeed", "7", "-uiTestAutoPilot", autoPilot ? "YES" : "NO"]
+                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO"]
+        for (stage, stars) in cleared {
+            app.launchArguments += ["-stage.stars.\(stage)", "\(stars)"]
+        }
         app.launch()
     }
 
@@ -33,95 +36,115 @@ final class PlaythroughTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func tap(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func tap(_ identifier: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
         let target = element(identifier)
-        XCTAssertTrue(target.waitForExistence(timeout: 5), "없음: \(identifier)", file: file, line: line)
+        XCTAssertTrue(target.waitForExistence(timeout: timeout), "없음: \(identifier)", file: file, line: line)
         target.tap()
     }
 
-    /// level 표시가 text가 될 때까지 기다린다.
-    private func waitForLevel(_ text: String, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
-        let level = element("level")
-        let start = Date()
-        while Date().timeIntervalSince(start) < timeout {
-            if level.exists, level.label == text { return }
-            usleep(200_000)
-        }
-        XCTFail("단계 표시가 '\(text)'가 되지 않았습니다 (지금: \(level.exists ? level.label : "없음"))", file: file, line: line)
+    /// 판의 (x, y) 지점을 누른다 (0~1 비율).
+    private func tapBoard(_ x: CGFloat, _ y: CGFloat) {
+        element("board").coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
     }
 
     // MARK: - 테스트
 
-    /// 첫 화면 → 규칙 → 게임(자동 조종으로 단계가 오름) → 일시정지 → 계속 → 그만하기
-    func testHomeRulesAndPlay() {
+    /// 지도 → 규칙 → 1스테이지를 자동 조종으로 깸(별 3개) → 다음 스테이지 → 일시정지 → 지도(기록 반영)
+    func testMapRulesAndClear() {
         launch(autoPilot: true)
         XCTAssertTrue(app.staticTexts["폭탄 피하기"].waitForExistence(timeout: 10))
-        sleep(3) // 시범 플레이에 경고가 뜬 모습
-        shot("01-home")
+        XCTAssertEqual(element("total-stars").label, "별 0")
+        XCTAssertFalse(element("node-2").isEnabled, "2스테이지는 잠겨 있어야 한다")
+        shot("01-map-first")
 
         tap("rules")
-        XCTAssertTrue(app.staticTexts["패턴"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["움직이기"].waitForExistence(timeout: 5))
         shot("02-rules")
         app.buttons["닫기"].tap()
 
         tap("play")
-        waitForLevel("단계 1", timeout: 5)
-        sleep(2)
-        shot("03-level1")
+        XCTAssertTrue(element("stage").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("stage").label, "스테이지 1")
 
-        // 자동 조종이 한 번도 맞지 않고 단계를 올린다.
-        waitForLevel("단계 4", timeout: 40)
-        XCTAssertEqual(element("lives").label, "목숨 3")
+        XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 40), "자동 조종이 1스테이지를 깨지 못했습니다")
+        XCTAssertEqual(element("earned-stars").label, "별 3")
         sleep(1)
-        shot("04-level4")
+        shot("03-cleared")
+
+        tap("next")
+        sleep(2)
+        XCTAssertEqual(element("stage").label, "스테이지 2")
+        shot("04-stage2")
 
         tap("pause")
         XCTAssertTrue(app.staticTexts["일시정지"].waitForExistence(timeout: 3))
         shot("05-paused")
-        // 멈춘 동안에는 단계가 오르지 않는다.
-        let frozen = element("level").label
-        sleep(4)
-        XCTAssertEqual(element("level").label, frozen)
+        tap("to-map")
 
-        tap("resume")
-        waitForLevel("단계 6", timeout: 40)
-        shot("06-level6")
-
-        tap("pause")
-        app.buttons["그만하기"].tap()
         XCTAssertTrue(element("play").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("total-stars").label, "별 3")
+        XCTAssertTrue(element("node-2").isEnabled)
+        XCTAssertFalse(element("node-3").isEnabled)
     }
 
-    /// 가만히 서 있으면 맞아서 게임이 끝나고, 기록이 남고, 다시 할 수 있다.
-    func testStandingStillLosesThenRetry() {
+    /// 폭발 구간에 서 있기만 하면 세 번 맞고 실패한다. 다시 하면 목숨이 돌아온다.
+    func testStandingInBombsFails() {
         launch(autoPilot: false)
         tap("play")
+        XCTAssertTrue(element("board").waitForExistence(timeout: 5))
+        sleep(1)
+        shot("06-stage1-start")
+
         let retry = element("retry")
-        XCTAssertTrue(retry.waitForExistence(timeout: 120), "가만히 있는데 게임이 끝나지 않았습니다")
-        shot("07-game-over")
+        var taps = 0
+        while !retry.exists, taps < 40 {
+            // 출발점 바로 위 폭발 구간을 누르고 기다린다 (맞으면 안전지대로 돌아오므로 다시 누른다).
+            tapBoard(0.5, 0.62)
+            if taps == 0 {
+                usleep(700_000)
+                shot("07-walking")
+            }
+            sleep(2)
+            taps += 1
+        }
+        XCTAssertTrue(retry.exists, "폭발 구간에 서 있는데 실패하지 않았습니다")
         XCTAssertEqual(element("lives").label, "목숨 0")
+        shot("08-failed")
 
         retry.tap()
-        waitForLevel("단계 1", timeout: 5)
+        sleep(1)
         XCTAssertEqual(element("lives").label, "목숨 3")
+    }
 
-        // 끌어서 움직이면 조이스틱이 보인다.
-        let screen = app.windows.firstMatch
-        let from = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-        let to = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.75))
-        from.press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
-        shot("08-moved")
+    /// 여러 세계를 깬 지도와 뒤쪽 스테이지의 모습
+    func testLaterWorlds() {
+        var cleared: [Int: Int] = [:]
+        for stage in 1...33 { cleared[stage] = stage % 4 == 0 ? 2 : 3 }
+        launch(autoPilot: true, cleared: cleared)
+        XCTAssertTrue(element("play").waitForExistence(timeout: 10))
+        sleep(2)
+        shot("09-map-world4")
+
+        tap("play")
+        XCTAssertEqual(element("stage").label, "스테이지 34")
+        sleep(6)
+        shot("10-stage34")
+        XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 90), "자동 조종이 34스테이지를 깨지 못했습니다")
+        XCTAssertEqual(element("earned-stars").label, "별 3")
     }
 
     /// 영어 화면
     func testEnglish() {
-        launch(language: "en", autoPilot: true)
+        launch(language: "en", autoPilot: true, cleared: [1: 3, 2: 2, 3: 3, 4: 3, 5: 1, 6: 3, 7: 3, 8: 3, 9: 3, 10: 3, 11: 3])
         XCTAssertTrue(app.staticTexts["Bomb Dodge"].waitForExistence(timeout: 10))
         sleep(2)
-        shot("09-home-en")
+        shot("11-map-en")
         tap("play")
-        waitForLevel("Level 2", timeout: 30)
+        XCTAssertEqual(element("stage").label, "Stage 12")
+        sleep(4)
+        shot("12-stage12-en")
+        XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 60))
         sleep(1)
-        shot("10-play-en")
+        shot("13-cleared-en")
     }
 }
