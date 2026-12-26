@@ -6,6 +6,8 @@ struct GameScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AdsManager.self) private var ads
     @State private var model: GameModel
+    /// 맞았을 때 화면이 잠깐 붉어진다.
+    @State private var hitFlash = 0.0
 
     init(stage: Int) {
         _model = State(initialValue: GameModel(stage: stage))
@@ -32,11 +34,17 @@ struct GameScreen: View {
                     .ignoresSafeArea(edges: .bottom)
             }
 
+            Theme.red.opacity(hitFlash).ignoresSafeArea().allowsHitTesting(false)
+
             if model.phase == .paused { pauseOverlay }
             if model.phase == .failed { failedOverlay }
             if model.phase == .cleared { clearedOverlay }
         }
         .animation(.easeOut(duration: 0.2), value: model.phase)
+        .onChange(of: model.hitCount) { _, _ in
+            hitFlash = 0.38
+            withAnimation(.easeOut(duration: 0.45)) { hitFlash = 0 }
+        }
         .onAppear { model.start() }
         .onDisappear { model.stop() }
         .onChange(of: model.phase) { _, phase in
@@ -135,9 +143,11 @@ struct GameScreen: View {
 
     private var failedOverlay: some View {
         overlayCard {
-            Image("boom")
-                .resizable()
-                .frame(width: 96, height: 96)
+            ZStack {
+                Image("boom").resizable().frame(width: 124, height: 124)
+                Image("player_hurt").resizable().frame(width: 92, height: 92)
+            }
+            .accessibilityHidden(true)
             Text("펑! 실패")
                 .font(Theme.title(32))
                 .foregroundStyle(Theme.ink)
@@ -157,12 +167,26 @@ struct GameScreen: View {
 
     private var clearedOverlay: some View {
         overlayCard {
+            Image("player_happy")
+                .resizable()
+                .frame(width: 104, height: 104)
+                .modifier(PopIn(delay: 0))
+                .accessibilityHidden(true)
             Text("스테이지 \(model.stage) 성공!")
                 .font(Theme.title(28))
                 .foregroundStyle(Theme.ink)
                 .accessibilityIdentifier("cleared-title")
-            StarRow(stars: model.stars, size: 64)
-                .accessibilityElement()
+            HStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { index in
+                    Image(index < model.stars ? "star_on" : "star_off")
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                        .offset(y: index == 1 ? -10 : 0)
+                        .modifier(PopIn(delay: 0.25 + 0.2 * Double(index)))
+                }
+            }
+            .padding(.top, 6)
+            .accessibilityElement()
                 .accessibilityLabel("별 \(model.stars)")
                 .accessibilityIdentifier("earned-stars")
             Text(model.stars == 3 ? LocalizedStringKey("한 번도 안 맞았어요!") : LocalizedStringKey("안 맞고 깨면 별 3개"))
@@ -202,5 +226,20 @@ struct GameScreen: View {
             .padding(24)
         }
         .transition(.opacity)
+    }
+}
+
+/// 나타날 때 톡 튀어나온다.
+private struct PopIn: ViewModifier {
+    let delay: Double
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(shown ? 1 : 0.2)
+            .opacity(shown ? 1 : 0)
+            .onAppear {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.55).delay(delay)) { shown = true }
+            }
     }
 }
