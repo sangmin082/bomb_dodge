@@ -60,6 +60,8 @@ final class GameModel {
     }
 
     var hasNextStage: Bool { stage < Course.stageCount }
+    /// 실패한 판을 이어 할 수 있는지 (한 판에 한 번)
+    var canRevive: Bool { phase == .failed && !game.hasRevived }
 
     /// 주인공이 화면 왼쪽 1/3 지점에 오도록 한 카메라 위치 (갈 길이 오른쪽에 넓게 보인다)
     private var cameraGoal: Double {
@@ -97,6 +99,14 @@ final class GameModel {
 
     func resume() {
         guard phase == .paused else { return }
+        lastFrame = nil
+        phase = .playing
+    }
+
+    /// 광고를 보고 이어 한다.
+    func revive() {
+        guard game.revive() else { return }
+        lives = game.lives
         lastFrame = nil
         phase = .playing
     }

@@ -35,6 +35,8 @@ enum StageProgress {
 /// `-uiTestReset YES`(저장된 기록을 지우고 시작)
 enum LaunchOptions {
     static var autoPilot: Bool { UserDefaults.standard.bool(forKey: "uiTestAutoPilot") }
+    /// `-uiTestFreeRevive YES`: 광고 없이 이어하기 (UI 테스트용)
+    static var freeRevive: Bool { UserDefaults.standard.bool(forKey: "uiTestFreeRevive") }
 
     /// 앞선 테스트가 남긴 기록을 지운다. 실행 인자로 넣은 기록은 저장소가 달라 그대로 남는다.
     static func resetIfAsked() {

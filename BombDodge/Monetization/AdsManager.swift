@@ -12,6 +12,7 @@ import GoogleMobileAds
 /// 광고 관리 (AdMob).
 /// - 배너: 스테이지 지도 아래에만.
 /// - 전면: 몇 판에 한 번, 결과 화면에서 다음으로 넘어가는 버튼을 누를 때만.
+/// - 보상형: 실패했을 때 사용자가 "광고 보고 이어하기"를 직접 고를 때만.
 /// 폭탄을 피하는 도중에는 어떤 광고도 띄우지 않는다.
 @Observable
 @MainActor
@@ -21,13 +22,19 @@ final class AdsManager: NSObject {
 
     /// 광고 SDK가 시작되었는지 (배너를 올려도 되는 시점)
     private(set) var isStarted = false
+    /// 보상형 광고가 로드되어 바로 보여줄 수 있는지
+    private(set) var rewardedReady = false
 
     @ObservationIgnored private var roundsSinceLastAd = 0
     @ObservationIgnored private var lastAdShownAt: Date?
     @ObservationIgnored private var retryScheduled = false
+    @ObservationIgnored private var rewardedRetryScheduled = false
+    @ObservationIgnored private var rewardedCompletion: ((Bool) -> Void)?
+    @ObservationIgnored private var rewardEarned = false
 
     #if canImport(GoogleMobileAds)
     @ObservationIgnored private var interstitial: InterstitialAd?
+    @ObservationIgnored private var rewarded: RewardedAd?
     #endif
 
     /// 배너를 보여도 되는가
@@ -52,6 +59,31 @@ final class AdsManager: NSObject {
         MobileAds.shared.start(completionHandler: nil)
         isStarted = true
         loadInterstitial()
+        loadRewarded()
+        #endif
+    }
+
+    // MARK: - 보상형
+
+    /// 보상형 광고 표시 — 끝까지 봐서 보상을 얻으면 completion(true), 중간에 닫거나 실패하면 false
+    func showRewarded(completion: @escaping (Bool) -> Void) {
+        #if canImport(GoogleMobileAds)
+        guard let ad = rewarded, let viewController = Self.topViewController() else {
+            completion(false)
+            loadRewarded()
+            return
+        }
+        rewarded = nil
+        rewardedReady = false
+        rewardedCompletion = completion
+        rewardEarned = false
+        // 보상형을 본 직후에 전면이 또 뜨지 않게 한다.
+        lastAdShownAt = Date()
+        ad.present(from: viewController) { [weak self] in
+            Task { @MainActor in self?.rewardEarned = true }
+        }
+        #else
+        completion(false)
         #endif
     }
 
@@ -103,6 +135,30 @@ final class AdsManager: NSObject {
         }
     }
 
+    private func loadRewarded() {
+        guard rewarded == nil else { return }
+        RewardedAd.load(with: MonetizationConfig.rewardedAdUnitID,
+                        request: Request()) { [weak self] ad, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if let ad {
+                    ad.fullScreenContentDelegate = self
+                    self.rewarded = ad
+                    self.rewardedReady = true
+                } else {
+                    guard !self.rewardedRetryScheduled else { return }
+                    self.rewardedRetryScheduled = true
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(30))
+                        guard let self else { return }
+                        self.rewardedRetryScheduled = false
+                        self.loadRewarded()
+                    }
+                }
+            }
+        }
+    }
+
     private func scheduleRetry() {
         guard !retryScheduled else { return }
         retryScheduled = true
@@ -131,11 +187,25 @@ final class AdsManager: NSObject {
 #if canImport(GoogleMobileAds)
 extension AdsManager: FullScreenContentDelegate {
     func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
-        loadInterstitial() // 다음 광고 미리 로드
+        if ad is RewardedAd {
+            let completion = rewardedCompletion
+            rewardedCompletion = nil
+            completion?(rewardEarned)
+            loadRewarded()
+        } else {
+            loadInterstitial() // 다음 광고 미리 로드
+        }
     }
 
     func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
-        loadInterstitial()
+        if ad is RewardedAd {
+            let completion = rewardedCompletion
+            rewardedCompletion = nil
+            completion?(false)
+            loadRewarded()
+        } else {
+            loadInterstitial()
+        }
     }
 }
 

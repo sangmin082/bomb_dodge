@@ -15,10 +15,11 @@ final class PlaythroughTests: XCTestCase {
 
     // MARK: - 도우미
 
-    private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:]) {
+    private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:], freeRevive: Bool = false) {
         let locale = language == "ko" ? "ko_KR" : "en_US"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
                                "-uiTestAutoPilot", autoPilot ? "YES" : "NO", "-uiTestReset", "YES"]
+        if freeRevive { app.launchArguments += ["-uiTestFreeRevive", "YES"] }
         for (stage, stars) in cleared {
             app.launchArguments += ["-stage.stars.\(stage)", "\(stars)"]
         }
@@ -87,7 +88,7 @@ final class PlaythroughTests: XCTestCase {
 
     /// 폭발 구간에 서 있기만 하면 세 번 맞고 실패한다. 다시 하면 목숨이 돌아온다.
     func testStandingInBombsFails() {
-        launch(autoPilot: false)
+        launch(autoPilot: false, freeRevive: true)
         tap("play")
         XCTAssertTrue(element("board").waitForExistence(timeout: 5))
         sleep(1)
@@ -108,6 +109,19 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertTrue(retry.exists, "폭발 구간에 서 있는데 실패하지 않았습니다")
         XCTAssertEqual(element("lives").label, "목숨 0")
         shot("08-failed")
+
+        // 이어하기: 목숨 하나로 돌아오고, 다시 실패하면 이어하기는 더 없다.
+        tap("revive")
+        sleep(1)
+        XCTAssertEqual(element("lives").label, "목숨 1")
+        taps = 0
+        while !retry.exists, taps < 20 {
+            tapBoard(0.45, 0.5)
+            sleep(2)
+            taps += 1
+        }
+        XCTAssertTrue(retry.exists, "이어한 뒤 다시 실패하지 않았습니다")
+        XCTAssertFalse(element("revive").exists, "이어하기는 한 판에 한 번")
 
         retry.tap()
         sleep(1)

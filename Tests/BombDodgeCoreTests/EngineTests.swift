@@ -198,6 +198,28 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(game.time, time)
     }
 
+    func testReviveOncePerGame() {
+        var game = Game(stage: 1)
+        let zone = game.course.zones[0]
+        XCTAssertFalse(game.revive(), "실패하기 전에는 이어할 수 없다")
+        func playUntilFailed() {
+            for _ in 0..<(60 * 120) where game.state == .playing {
+                if !game.isMoving, !game.isInvulnerable { game.go(to: Cell(3, zone.bottom)) }
+                game.step(dt: frame)
+            }
+        }
+        playUntilFailed()
+        XCTAssertEqual(game.state, .failed)
+        XCTAssertTrue(game.revive())
+        XCTAssertEqual(game.state, .playing)
+        XCTAssertEqual(game.lives, 1)
+        XCTAssertEqual(game.playerCell, game.checkpoint)
+        XCTAssertTrue(game.isInvulnerable)
+        playUntilFailed()
+        XCTAssertEqual(game.state, .failed)
+        XCTAssertFalse(game.revive(), "한 판에 한 번만")
+    }
+
     func testBombsAreWarnedBeforeTheyExplode() {
         var game = Game(stage: 20)
         for _ in 0..<(60 * 20) {

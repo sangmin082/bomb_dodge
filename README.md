@@ -4,7 +4,7 @@
 
 - Bundle ID: `com.poktanpihagi.game`
 - 한국어/영어 · 광고 말고는 인터넷 없이 동작
-- 광고(AdMob): 지도 아래 배너, 4판마다 결과 화면에서 넘어갈 때 전면. 플레이 중에는 없음.
+- 광고(AdMob): 지도 아래 배너, 4판마다 결과 화면에서 넘어갈 때 전면, 실패했을 때 보상형("광고 보고 이어하기", 한 판에 한 번). 플레이 중에는 없음.
   지금은 Google 테스트 ID가 들어 있다 — 실제 ID는 `BombDodge/Monetization/MonetizationConfig.swift`와 `Info.plist` 참고
 
 ## 게임 규칙
@@ -72,6 +72,6 @@ CI (GitHub Actions):
 - `.github/workflows/testflight.yml` — Actions 탭 Run workflow 또는 `v*` 태그 푸시 시 TestFlight 업로드
   (다른 앱들과 같은 방식: `scripts/asc.py`가 번들 ID 등록·빌드 번호 결정, fastlane match 서명)
 
-UI 테스트는 `-uiTestAutoPilot YES`(주인공이 스스로 골인 지점까지 감), `-stage.stars.<n> <별>`(깬 기록 미리 넣기) 실행 인자를 쓴다.
+UI 테스트는 `-uiTestAutoPilot YES`(주인공이 스스로 골인 지점까지 감), `-stage.stars.<n> <별>`(깬 기록 미리 넣기), `-uiTestFreeRevive YES`(광고 없이 이어하기) 실행 인자를 쓴다.
 
 시크릿과 첫 배포 절차는 [docs/RELEASE.md](./docs/RELEASE.md) 참고.

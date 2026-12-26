@@ -152,6 +152,9 @@ struct GameScreen: View {
                 .font(Theme.title(32))
                 .foregroundStyle(Theme.ink)
                 .accessibilityIdentifier("failed-title")
+            if model.canRevive, ads.isEnabled || LaunchOptions.freeRevive {
+                reviveButton
+            }
             Button("다시 하기") {
                 Haptics.tap()
                 model.restart()
@@ -212,6 +215,30 @@ struct GameScreen: View {
             Button("지도로") { dismiss() }
                 .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
         }
+    }
+
+    /// 광고를 끝까지 보면 마지막 통로에서 목숨 하나로 이어 한다 (한 판에 한 번).
+    private var reviveButton: some View {
+        let ready = LaunchOptions.freeRevive || ads.rewardedReady
+        return Button {
+            Haptics.tap()
+            if LaunchOptions.freeRevive {
+                model.revive()
+            } else {
+                ads.showRewarded { earned in
+                    if earned { model.revive() }
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: ready ? "play.rectangle.fill" : "hourglass")
+                ready ? Text("광고 보고 이어하기") : Text("광고 준비 중…")
+            }
+        }
+        .buttonStyle(ChunkyButtonStyle(fill: Theme.sky))
+        .disabled(!ready)
+        .opacity(ready ? 1 : 0.5)
+        .accessibilityIdentifier("revive")
     }
 
     private func overlayCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {

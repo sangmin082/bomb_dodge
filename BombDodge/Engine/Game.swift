@@ -52,6 +52,8 @@ struct Game {
     private(set) var checkpoint: Cell
     private(set) var invulnerableUntil: Double = 0
     private(set) var state = State.playing
+    /// 이어하기를 이미 썼는지 (한 판에 한 번)
+    private(set) var hasRevived = false
     /// 구간·폭발마다 다음에 놓을 폭탄의 차례
     private var nextBlast: [[Int]]
 
@@ -79,6 +81,19 @@ struct Game {
     var isMoving: Bool { target != nil }
     /// 깼을 때의 별: 남은 목숨
     var stars: Int { state == .cleared ? lives : 0 }
+
+    /// 실패한 판을 이어 한다: 마지막으로 지난 통로에서 목숨 하나로. 한 판에 한 번만 된다.
+    @discardableResult
+    mutating func revive() -> Bool {
+        guard state == .failed, !hasRevived else { return false }
+        hasRevived = true
+        lives = 1
+        position = Vec.center(of: checkpoint)
+        target = nil
+        invulnerableUntil = time + Game.graceTime
+        state = .playing
+        return true
+    }
 
     /// 이 칸으로 걸어간다. 길 밖이면 가장 가까운 칸으로 (통로 옆을 누르면 통로로).
     mutating func go(to cell: Cell) {
