@@ -4,6 +4,7 @@ import SwiftUI
 struct GameScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AdsManager.self) private var ads
     @State private var model: GameModel
 
     init(stage: Int) {
@@ -38,6 +39,10 @@ struct GameScreen: View {
         .animation(.easeOut(duration: 0.2), value: model.phase)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
+        .onChange(of: model.phase) { _, phase in
+            // 한 판이 끝날 때마다 센다 (전면 광고 빈도)
+            if phase == .cleared || phase == .failed { ads.roundDidEnd() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.pause() }
         }
@@ -140,6 +145,8 @@ struct GameScreen: View {
             Button("다시 하기") {
                 Haptics.tap()
                 model.restart()
+                // 광고가 뜨면 새 판은 멈춘 채로 기다린다.
+                if ads.maybeShowInterstitial() { model.pause() }
             }
             .buttonStyle(ChunkyButtonStyle())
             .accessibilityIdentifier("retry")
@@ -165,6 +172,8 @@ struct GameScreen: View {
                 Button("다음 스테이지") {
                     Haptics.tap()
                     model.nextStage()
+                    // 광고가 뜨면 새 판은 멈춘 채로 기다린다.
+                    if ads.maybeShowInterstitial() { model.pause() }
                 }
                 .buttonStyle(ChunkyButtonStyle())
                 .accessibilityIdentifier("next")
@@ -172,6 +181,8 @@ struct GameScreen: View {
             Button("다시 하기") {
                 Haptics.tap()
                 model.restart()
+                // 광고가 뜨면 새 판은 멈춘 채로 기다린다.
+                if ads.maybeShowInterstitial() { model.pause() }
             }
             .buttonStyle(ChunkyButtonStyle(fill: Theme.paper))
             Button("지도로") { dismiss() }

@@ -13,7 +13,7 @@ let package = Package(
         .target(
             name: "BombDodgeCore",
             path: "BombDodge",
-            exclude: ["App", "Views", "Assets.xcassets", "Info.plist", "PrivacyInfo.xcprivacy",
+            exclude: ["App", "Views", "Monetization", "Assets.xcassets", "Info.plist", "PrivacyInfo.xcprivacy",
                       "InfoPlist.xcstrings", "Localizable.xcstrings"],
             sources: ["Engine"]
         ),

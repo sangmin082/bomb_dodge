@@ -54,6 +54,7 @@ struct MapView: View {
                 .padding(.bottom, 14)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { BannerSlot() }
         .background(Theme.cream.ignoresSafeArea())
         .fullScreenCover(item: $pick, onDismiss: {
             current = StageProgress.current

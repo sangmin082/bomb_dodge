@@ -3,7 +3,9 @@
 폭탄을 피해 깃발까지 가는 스테이지 게임. SwiftUI로 만든 네이티브 iOS 앱.
 
 - Bundle ID: `com.poktanpihagi.game`
-- 한국어/영어 · 인터넷 없이 동작 (광고·결제 없음)
+- 한국어/영어 · 광고 말고는 인터넷 없이 동작
+- 광고(AdMob): 지도 아래 배너, 4판마다 결과 화면에서 넘어갈 때 전면. 플레이 중에는 없음.
+  지금은 Google 테스트 ID가 들어 있다 — 실제 ID는 `BombDodge/Monetization/MonetizationConfig.swift`와 `Info.plist` 참고
 
 ## 게임 규칙
 
