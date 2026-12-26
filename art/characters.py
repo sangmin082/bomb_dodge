@@ -2,53 +2,7 @@ INK="#2B2140"
 def svg(body): return f'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">\n{body}\n</svg>\n'
 def save(n,b): open(n+'.svg','w').write(svg(b))
 
-def hat(tilt=0, cx=128):
-    return f'''<g transform="rotate({tilt} {cx} 104)">
-<path d="M{cx-78} 104 C{cx-78} 56 {cx-40} 24 {cx} 24 C{cx+40} 24 {cx+78} 56 {cx+78} 104Z" fill="#FFC93C" stroke="{INK}" stroke-width="10" stroke-linejoin="round"/>
-<path d="M{cx-15} 26 h30 v76 h-30Z" fill="#FFE08A" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>
-<path d="M{cx-58} 70 C{cx-52} 54 {cx-40} 44 {cx-28} 40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".75"/>
-<rect x="{cx-96}" y="92" width="192" height="26" rx="13" fill="#FFB020" stroke="{INK}" stroke-width="10"/>
-</g>'''
-
-def body(lean=0):
-    return f'''<g transform="rotate({lean} 128 230)">
-<path d="M44 152 C44 98 82 70 128 70 C174 70 212 98 212 152 C212 202 178 228 128 228 C78 228 44 202 44 152Z" fill="#4CC9F0" stroke="{INK}" stroke-width="10" stroke-linejoin="round"/>
-<path d="M62 176 C74 204 102 216 128 216 C158 216 184 204 194 176 C176 196 80 196 62 176Z" fill="#35B3DE"/>
-<ellipse cx="128" cy="190" rx="34" ry="22" fill="#BFEFFF" opacity=".55"/>
-</g>'''
-
-def foot(x,y,rot=0): return f'<ellipse cx="{x}" cy="{y}" rx="28" ry="15" transform="rotate({rot} {x} {y})" fill="#2F9FCC" stroke="{INK}" stroke-width="9"/>'
-def hand(x,y): return f'<circle cx="{x}" cy="{y}" r="17" fill="#4CC9F0" stroke="{INK}" stroke-width="9"/>'
-def eye(x,y,dx=3,dy=3):
-    return f'<ellipse cx="{x}" cy="{y}" rx="19" ry="23" fill="#fff" stroke="{INK}" stroke-width="7"/><circle cx="{x+dx}" cy="{y+dy}" r="10.5" fill="{INK}"/><circle cx="{x+dx+4}" cy="{y+dy-5}" r="4" fill="#fff"/>'
-def cheeks(dx=0): return f'<ellipse cx="{74+dx}" cy="170" rx="13" ry="8" fill="#FF9EB5"/><ellipse cx="{182+dx}" cy="170" rx="13" ry="8" fill="#FF9EB5"/>'
-
-# 서 있는 모습 (정면)
-save('player', foot(92,228)+foot(164,228)+body()+hand(40,172)+hand(216,172)+cheeks()+eye(98,146)+eye(158,146)
-     +f'<path d="M112 182 Q128 198 144 182" fill="none" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>'+hat())
-# 걷는 모습 두 장 (오른쪽을 본다)
-def walk(a):
-    f1 = foot(96,226,-18)+foot(176,222,14) if a else foot(84,222,14)+foot(166,228,-10)
-    h1 = hand(48,178)+hand(214,158) if a else hand(44,160)+hand(220,180)
-    return (f1+body(4)+h1+cheeks(10)+eye(112,146,7,3)+eye(170,146,7,3)
-            +f'<path d="M132 184 Q146 196 160 184" fill="none" stroke="{INK}" stroke-width="7" stroke-linecap="round"/>'
-            +hat(5,134))
-save('player_walk1', walk(True)); save('player_walk2', walk(False))
-# 맞은 모습: 빙글빙글 눈, 그을음, 비뚤어진 헬멧
-spiral=lambda x,y: f'<ellipse cx="{x}" cy="{y}" rx="19" ry="23" fill="#fff" stroke="{INK}" stroke-width="7"/><path d="M{x} {y} m0 0 a4 4 0 1 1 6 -4 a9 9 0 1 1 -14 6 a14 14 0 1 1 20 -12" fill="none" stroke="{INK}" stroke-width="4.5" stroke-linecap="round"/>'
-save('player_hurt', foot(88,228,8)+foot(168,228,-8)+body()+hand(36,150)+hand(220,150)
-     +'<ellipse cx="70" cy="196" rx="16" ry="9" fill="#2B2140" opacity=".35"/><ellipse cx="190" cy="120" rx="14" ry="8" fill="#2B2140" opacity=".35"/><ellipse cx="170" cy="206" rx="11" ry="6" fill="#2B2140" opacity=".3"/>'
-     +spiral(98,148)+spiral(158,148)
-     +f'<path d="M106 190 q7 -10 14 0 q7 10 14 0 q7 -10 14 0" fill="none" stroke="{INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>'
-     +hat(-16,120)
-     +f'<path d="M206 40 l5 12 l12 5 l-12 5 l-5 12 l-5 -12 l-12 -5 l12 -5Z" fill="#FFD23F" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>'
-     +f'<path d="M36 70 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3Z" fill="#FFD23F" stroke="{INK}" stroke-width="4" stroke-linejoin="round"/>')
-# 기뻐하는 모습: 웃는 눈, 만세
-smile=lambda x,y: f'<path d="M{x-16} {y+6} Q{x} {y-18} {x+16} {y+6}" fill="none" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>'
-save('player_happy', foot(92,228)+foot(164,228)+body()+cheeks()
-     +smile(98,148)+smile(158,148)
-     +f'<path d="M106 176 Q128 214 150 176Z" fill="#7A2E4A" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/><path d="M116 194 Q128 204 140 194 Q128 188 116 194Z" fill="#FF7A9A"/>'
-     +hat()+hand(24,74)+hand(232,74))
+# 주인공 그림은 player.py에서 만든다.
 
 # --- 세계마다 하나씩, 길 밖을 꾸미는 그림 ---
 def o(w=9): return f'stroke="{INK}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round"'

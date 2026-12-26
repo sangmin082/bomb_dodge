@@ -60,7 +60,7 @@ BombDodge/
   Views/    MapView(스테이지 지도) / GameScreen / GameModel(프레임 진행·카메라) / BoardView(Canvas로 길 그리기)
             RulesView / Theme(색·세계·버튼) / StageProgress(별 기록) / Haptics
   Assets.xcassets/   주인공(서기·걷기·맞음·기쁨)·폭탄·폭발·깃발·별·하트·자물쇠·세계별 장식 (직접 그린 그림)
-art/                 그림 원본(SVG), 캐릭터·장식을 만드는 스크립트(characters.py)
+art/                 그림 원본(SVG), 주인공(player.py)·장식(characters.py)을 만드는 스크립트
 Tests/BombDodgeCoreTests/   엔진 단위 테스트 (Package.swift)
 BombDodgeUITests/           시뮬레이터 플레이 테스트와 스크린샷
 ```
