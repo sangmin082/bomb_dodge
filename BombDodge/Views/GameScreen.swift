@@ -9,8 +9,13 @@ struct GameScreen: View {
     /// 맞았을 때 화면이 잠깐 붉어진다.
     @State private var hitFlash = 0.0
 
-    init(stage: Int) {
-        _model = State(initialValue: GameModel(stage: stage))
+    init(mode: GameModel.Mode) {
+        _model = State(initialValue: GameModel(mode: mode))
+    }
+
+    /// 화면 위와 결과 화면에 쓰는 이름
+    private var title: Text {
+        model.isDaily ? Text("오늘의 피하기") : Text("스테이지 \(model.stage)")
     }
 
     private var world: World { World.of(stage: model.stage) }
@@ -76,13 +81,21 @@ struct GameScreen: View {
                 Spacer()
 
                 VStack(spacing: 0) {
-                    Text("스테이지 \(model.stage)")
+                    title
                         .font(Theme.title(22))
                         .foregroundStyle(Theme.ink)
                         .accessibilityIdentifier("stage")
-                    Text(world.name)
-                        .font(.system(.caption, design: .rounded, weight: .bold))
-                        .foregroundStyle(Theme.inkSoft)
+                    Group {
+                        if model.isDaily {
+                            Text(Date(), format: .dateTime.month().day())
+                        } else if model.game.course.isBoss {
+                            Text("\(Text(world.name)) · \(Text("보스"))")
+                        } else {
+                            Text(world.name)
+                        }
+                    }
+                    .font(.system(.caption, design: .rounded, weight: .bold))
+                    .foregroundStyle(model.game.course.isBoss ? Theme.red : Theme.inkSoft)
                 }
 
                 Spacer()
@@ -104,7 +117,7 @@ struct GameScreen: View {
 
     @ViewBuilder
     private var hint: some View {
-        if model.stage <= 2, !model.hasMoved, model.phase == .playing {
+        if !model.isDaily, model.stage <= 2, !model.hasMoved, model.phase == .playing {
             Text("가고 싶은 칸을 누르세요. 깃발까지 가면 성공!")
                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .foregroundStyle(Theme.ink)
@@ -175,7 +188,7 @@ struct GameScreen: View {
                 .frame(width: 104, height: 104)
                 .modifier(PopIn(delay: 0))
                 .accessibilityHidden(true)
-            Text("스테이지 \(model.stage) 성공!")
+            (model.isDaily ? Text("오늘의 피하기 성공!") : Text("스테이지 \(model.stage) 성공!"))
                 .font(Theme.title(28))
                 .foregroundStyle(Theme.ink)
                 .accessibilityIdentifier("cleared-title")
@@ -195,6 +208,15 @@ struct GameScreen: View {
             Text(model.stars == 3 ? LocalizedStringKey("한 번도 안 맞았어요!") : LocalizedStringKey("안 맞고 깨면 별 3개"))
                 .font(.system(.subheadline, design: .rounded, weight: .bold))
                 .foregroundStyle(Theme.inkSoft)
+            if model.isDaily {
+                Text("연속 \(DailyChallenge.streak)일")
+                    .font(Theme.title(18))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 14)
+                    .background(Capsule().fill(Theme.yellow).overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2.5)))
+                    .accessibilityIdentifier("streak")
+            }
             if model.hasNextStage {
                 Button("다음 스테이지") {
                     Haptics.tap()

@@ -18,7 +18,8 @@ final class PlaythroughTests: XCTestCase {
     private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:], freeRevive: Bool = false) {
         let locale = language == "ko" ? "ko_KR" : "en_US"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
-                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO", "-uiTestReset", "YES"]
+                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO", "-uiTestReset", "YES",
+                               "-uiTestDailyNumber", "20261226"]
         if freeRevive { app.launchArguments += ["-uiTestFreeRevive", "YES"] }
         for (stage, stars) in cleared {
             app.launchArguments += ["-stage.stars.\(stage)", "\(stars)"]
@@ -143,6 +144,27 @@ final class PlaythroughTests: XCTestCase {
         shot("10-stage34")
         XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 90), "자동 조종이 34스테이지를 깨지 못했습니다")
         XCTAssertEqual(element("earned-stars").label, "별 3")
+    }
+
+    /// 오늘의 피하기: 자동 조종으로 깨면 기록과 연속 일수가 남는다.
+    func testDailyDodge() {
+        launch(autoPilot: true)
+        XCTAssertTrue(element("daily").waitForExistence(timeout: 10))
+        XCTAssertEqual(element("daily").label, "오늘의 피하기, 별 0")
+        tap("daily")
+        XCTAssertTrue(element("stage").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("stage").label, "오늘의 피하기")
+        sleep(5)
+        shot("14-daily")
+        XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 120), "자동 조종이 오늘의 피하기를 깨지 못했습니다")
+        XCTAssertEqual(element("streak").label, "연속 1일")
+        XCTAssertFalse(element("next").exists)
+        sleep(1)
+        shot("15-daily-cleared")
+        app.buttons["지도로"].tap()
+        XCTAssertTrue(element("play").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("daily").label, "오늘의 피하기, 별 3")
+        shot("16-map-daily-done")
     }
 
     /// 영어 화면

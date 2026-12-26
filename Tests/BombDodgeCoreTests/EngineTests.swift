@@ -74,6 +74,58 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(course.progress(y: 0.5), 1)
     }
 
+    func testLaterStagesAreDeeper() {
+        // 26스테이지부터 겹친 방이 나오고, 뒤로 갈수록 늘어난다.
+        XCTAssertFalse((1..<20).contains { stage in Course(stage: stage).zones.contains { $0.overlay != nil } })
+        func layered(_ stages: ClosedRange<Int>) -> Int {
+            stages.reduce(0) { sum, stage in sum + Course(stage: stage).zones.filter { $0.overlay != nil }.count }
+        }
+        XCTAssertGreaterThan(layered(26...40), 5)
+        XCTAssertGreaterThan(layered(41...60), layered(26...40))
+        // 세계의 마지막 스테이지는 끝 방이 길다.
+        for stage in stride(from: 10, through: 60, by: 10) {
+            let course = Course(stage: stage)
+            XCTAssertTrue(course.isBoss)
+            XCTAssertGreaterThanOrEqual(course.zones.last!.height, 9, "stage \(stage)")
+        }
+        XCTAssertFalse(Course(stage: 11).isBoss)
+        // 박자가 빨라진다.
+        func tempo(_ stages: ClosedRange<Int>) -> Double {
+            let zones = stages.flatMap { Course(stage: $0).zones }
+            return zones.reduce(0) { $0 + $1.warn } / Double(zones.count)
+        }
+        XCTAssertLessThan(tempo(45...60), tempo(1...15))
+    }
+
+    func testDailyCourse() {
+        var patterns = Set<ZonePattern>()
+        for day in [20261226, 20261227, 20270101, 20270315, 20270704] {
+            let course = Course(daily: day)
+            XCTAssertEqual(course, Course(daily: day), "같은 날이면 같은 길")
+            XCTAssertEqual(course.daily, day)
+            XCTAssertEqual(course.zones.count, 5)
+            XCTAssertGreaterThanOrEqual(course.stage, 38)
+            XCTAssertFalse(course.isBoss)
+            for zone in course.zones {
+                XCTAssertTrue(Solver.traversable(zone), "day \(day) \(zone.pattern)")
+                patterns.insert(zone.pattern)
+            }
+            // 자동 조종이 한 번도 안 맞고 깬다.
+            var game = Game(course: course)
+            var pilot = AutoPilot()
+            var frames = 0
+            while game.state == .playing, frames < 60 * 60 * 10 {
+                game.go(to: pilot.target(for: game))
+                game.step(dt: frame)
+                frames += 1
+            }
+            XCTAssertEqual(game.state, .cleared, "day \(day)")
+            XCTAssertEqual(game.stars, 3, "day \(day)")
+        }
+        XCTAssertNotEqual(Course(daily: 20261226), Course(daily: 20261227))
+        XCTAssertGreaterThan(patterns.count, 4)
+    }
+
     // MARK: - 길 찾기
 
     func testEveryZoneIsTraversable() {

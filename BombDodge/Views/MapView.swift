@@ -2,8 +2,17 @@ import SwiftUI
 
 /// 고른 스테이지 (fullScreenCover용)
 private struct StagePick: Identifiable {
-    let stage: Int
-    var id: Int { stage }
+    let mode: GameModel.Mode
+
+    init(stage: Int) { mode = .stage(stage) }
+    init(daily day: Int) { mode = .daily(day) }
+
+    var id: Int {
+        switch mode {
+        case .stage(let stage): return stage
+        case .daily(let day): return -day
+        }
+    }
 }
 
 /// 첫 화면: 스테이지 지도. 세계마다 구불구불한 길에 스테이지 10개가 놓이고, 아래에서 위로 올라간다.
@@ -13,6 +22,8 @@ struct MapView: View {
     /// 게임에서 돌아올 때마다 기록을 다시 읽는다.
     @State private var current = StageProgress.current
     @State private var totalStars = StageProgress.totalStars
+    @State private var dailyStars = DailyChallenge.stars(DailyChallenge.today)
+    @State private var dailyStreak = DailyChallenge.streak
     @AppStorage("settings.haptics") private var haptics = true
 
     var body: some View {
@@ -66,8 +77,10 @@ struct MapView: View {
         .fullScreenCover(item: $pick, onDismiss: {
             current = StageProgress.current
             totalStars = StageProgress.totalStars
+            dailyStars = DailyChallenge.stars(DailyChallenge.today)
+            dailyStreak = DailyChallenge.streak
         }) { pick in
-            GameScreen(stage: pick.stage)
+            GameScreen(mode: pick.mode)
         }
         .sheet(isPresented: $showRules) {
             RulesView()
@@ -113,11 +126,41 @@ struct MapView: View {
                 .accessibilityLabel(haptics ? LocalizedStringKey("진동 켜짐") : LocalizedStringKey("진동 꺼짐"))
                 .accessibilityIdentifier("haptics")
             }
+
+            dailyButton
+                .padding(.horizontal, 20)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
         .padding(.bottom, 16)
         .background(Theme.cream)
+    }
+
+    /// 오늘의 피하기: 날마다 하나씩 나오는 어려운 길
+    private var dailyButton: some View {
+        Button {
+            Haptics.tap()
+            pick = StagePick(daily: DailyChallenge.today)
+        } label: {
+            HStack(spacing: 10) {
+                Image("bomb").resizable().frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("오늘의 피하기")
+                        .font(Theme.title(18))
+                    Text(dailyStars > 0 ? LocalizedStringKey("오늘은 깼어요! 연속 \(dailyStreak)일") : LocalizedStringKey("날마다 새로운 어려운 길"))
+                        .font(.system(.caption, design: .rounded, weight: .bold))
+                        .opacity(0.7)
+                }
+                Spacer(minLength: 4)
+                StarRow(stars: dailyStars, size: 22)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(ChunkyButtonStyle(fill: Theme.sky))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("오늘의 피하기, 별 \(dailyStars)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("daily")
     }
 }
 
@@ -247,6 +290,12 @@ private struct StageNode: View {
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Theme.ink))
                         .offset(y: 20)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                // 세계의 마지막(보스) 스테이지
+                if stage % Course.stagesPerWorld == 0 {
+                    Image("bomb").resizable().frame(width: 30, height: 30).offset(x: 10, y: -8)
                 }
             }
             .overlay(alignment: .top) {

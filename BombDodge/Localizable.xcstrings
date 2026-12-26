@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "가고 싶은 칸을 누르면 그 칸까지 걸어갑니다." : {
       "localizations" : {
         "en" : {
@@ -113,6 +129,54 @@
         }
       }
     },
+    "날마다 새로운 어려운 길" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new tough course every day"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날마다 새로운 어려운 길"
+          }
+        }
+      }
+    },
+    "날마다 새로운 어려운 길이 하나 나옵니다. 누구에게나 같은 길입니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every day brings one new, tough course. It is the same for everyone."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날마다 새로운 어려운 길이 하나 나옵니다. 누구에게나 같은 길입니다."
+          }
+        }
+      }
+    },
+    "날마다 이어서 깨면 연속 일수가 올라갑니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear it day after day to build your streak."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날마다 이어서 깨면 연속 일수가 올라갑니다."
+          }
+        }
+      }
+    },
     "누른 채 끌면 손가락을 따라갑니다." : {
       "localizations" : {
         "en" : {
@@ -173,6 +237,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "닫기"
+          }
+        }
+      }
+    },
+    "뒤로 갈수록 박자가 빨라지고, 두 가지 폭탄 패턴이 겹친 방이 나옵니다. 세계의 마지막 스테이지는 끝에 길고 겹친 보스 방이 있습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later stages get faster and add rooms where two bomb patterns overlap. The last stage of each world ends with a long, layered boss room."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "뒤로 갈수록 박자가 빨라지고, 두 가지 폭탄 패턴이 겹친 방이 나옵니다. 세계의 마지막 스테이지는 끝에 길고 겹친 보스 방이 있습니다."
           }
         }
       }
@@ -269,6 +349,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "별 %lld"
+          }
+        }
+      }
+    },
+    "보스" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boss"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보스"
           }
         }
       }
@@ -429,6 +525,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "안 맞고 깨면 별 3개"
+          }
+        }
+      }
+    },
+    "연속 %lld일" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-day streak"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연속 %lld일"
+          }
+        }
+      }
+    },
+    "오늘은 깼어요! 연속 %lld일" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleared today! %lld-day streak"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘은 깼어요! 연속 %lld일"
+          }
+        }
+      }
+    },
+    "오늘의 피하기" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Dodge"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘의 피하기"
+          }
+        }
+      }
+    },
+    "오늘의 피하기 성공!" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Dodge Clear!"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘의 피하기 성공!"
+          }
+        }
+      }
+    },
+    "오늘의 피하기, 별 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Dodge, %lld stars"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘의 피하기, 별 %lld"
           }
         }
       }
