@@ -1,28 +1,64 @@
 import SwiftUI
 
-/// 게임판. 길의 일부를 세로로 보여 주고, 프레임마다 엔진 상태를 읽어 Canvas에 그린다.
+/// 화면에 눕혀 그린 길의 치수. 출발점이 왼쪽, 골인 지점이 오른쪽이고 방의 너비(7칸)가 세로로 놓인다.
+private struct BoardLayout {
+    /// 가로에 보이는 칸 수
+    static let span = 7.5
+
+    let size: CGSize
+    let rows: Int
+    let cameraLeft: Double
+
+    var side: CGFloat { min(size.width / CGFloat(BoardLayout.span), size.height / CGFloat(Board.cols + 1)) }
+    var visibleSpan: Double { Double(size.width / side) }
+    /// 길의 윗변 (세로 가운데에 둔다)
+    var top: CGFloat { (size.height - side * CGFloat(Board.cols)) / 2 }
+
+    func origin(_ cell: Cell) -> CGPoint {
+        CGPoint(x: CGFloat(Double(rows - 1 - cell.row) - cameraLeft) * side, y: top + CGFloat(cell.col) * side)
+    }
+
+    func center(_ cell: Cell) -> CGPoint {
+        let o = origin(cell)
+        return CGPoint(x: o.x + side / 2, y: o.y + side / 2)
+    }
+
+    func point(_ position: Vec) -> CGPoint {
+        CGPoint(x: CGFloat(Double(rows) - position.y - cameraLeft) * side, y: top + CGFloat(position.x) * side)
+    }
+
+    /// 화면의 점 아래에 있는 칸 (길 밖일 수 있다)
+    func cell(at point: CGPoint) -> Cell {
+        let along = Int((cameraLeft + Double(point.x / side)).rounded(.down))
+        return Cell(Int(((point.y - top) / side).rounded(.down)), rows - 1 - along)
+    }
+}
+
+/// 게임판. 길의 일부를 가로로 보여 주고, 프레임마다 엔진 상태를 읽어 Canvas에 그린다.
 /// 칸을 누르거나 누른 채 끌면 그 칸으로 걸어간다.
 struct BoardView: View {
     let model: GameModel
 
+    private func layout(_ size: CGSize) -> BoardLayout {
+        BoardLayout(size: size, rows: model.game.course.rows, cameraLeft: model.cameraLeft)
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            let side = proxy.size.width / CGFloat(Board.cols)
             TimelineView(.animation) { timeline in
                 Canvas { context, size in
                     // timeline.date를 읽어야 프레임마다 다시 그린다.
                     _ = timeline.date
-                    model.visibleRows = Double(size.height / side)
-                    BoardPainter(game: model.game, cameraTop: model.cameraTop, size: size).draw(in: &context)
+                    let layout = layout(size)
+                    model.visibleSpan = layout.visibleSpan
+                    BoardPainter(game: model.game, layout: layout).draw(in: &context)
                 }
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        let col = Int((value.location.x / side).rounded(.down))
-                        let row = Int((model.cameraTop + Double(value.location.y / side)).rounded(.down))
-                        model.go(to: Cell(col, row))
+                        model.go(to: layout(proxy.size).cell(at: value.location))
                     }
             )
         }
@@ -33,24 +69,18 @@ struct BoardView: View {
 
 private struct BoardPainter {
     let game: Game
-    let cameraTop: Double
-    let size: CGSize
+    let layout: BoardLayout
 
-    private var side: CGFloat { size.width / CGFloat(Board.cols) }
+    private var size: CGSize { layout.size }
+    private var side: CGFloat { layout.side }
     private var world: World { World.of(stage: game.course.stage) }
 
-    private func origin(_ cell: Cell) -> CGPoint {
-        CGPoint(x: CGFloat(cell.col) * side, y: CGFloat(Double(cell.row) - cameraTop) * side)
-    }
-
-    private func center(_ cell: Cell) -> CGPoint {
-        let o = origin(cell)
-        return CGPoint(x: o.x + side / 2, y: o.y + side / 2)
-    }
+    private func origin(_ cell: Cell) -> CGPoint { layout.origin(cell) }
+    private func center(_ cell: Cell) -> CGPoint { layout.center(cell) }
 
     private func isVisible(_ cell: Cell) -> Bool {
-        let y = origin(cell).y
-        return y > -side * 1.5 && y < size.height + side * 0.5
+        let x = origin(cell).x
+        return x > -side * 1.5 && x < size.width + side * 0.5
     }
 
     private func square(at center: CGPoint, _ length: CGFloat) -> CGRect {
@@ -61,35 +91,43 @@ private struct BoardPainter {
         let course = game.course
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(world.background))
 
-        // 길이 화면보다 짧으면 골인 지점 너머(음수 줄)까지 골인 무늬로 채운다.
-        let first = Int(cameraTop.rounded(.down))
-        let last = min(course.rows - 1, Int((cameraTop + Double(size.height / side)).rounded(.up)))
-        guard first <= last else { return }
-
-        // 바닥: 타일마다 아랫변에 두께를 준다.
-        let gap = side * 0.03
-        let corner = side * 0.14
-        for row in first...last {
-            let goal = row < Course.safeRows
-            let safe = goal || course.isSafe(row: row)
-            for col in 0..<Board.cols {
-                let cell = Cell(col, row)
-                let light = abs(col + row) % 2 == 0
-                var color = safe ? (light ? world.safe.0 : world.safe.1) : (light ? world.tile.0 : world.tile.1)
-                if goal { color = light ? Theme.paper : Theme.yellow }
-                let o = origin(cell)
-                let rect = CGRect(x: o.x + gap, y: o.y + gap, width: side - gap * 2, height: side - gap * 2)
-                context.fill(Path(roundedRect: rect.offsetBy(dx: 0, dy: side * 0.05), cornerRadius: corner),
-                             with: .color(world.edge))
-                context.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(color))
-            }
+        // 화면에 걸친 줄만 그린다.
+        let leftmost = Int(layout.cameraLeft.rounded(.down)) - 1
+        let rightmost = Int((layout.cameraLeft + layout.visibleSpan).rounded(.up))
+        let rows = (0..<course.rows).filter { row in
+            let along = course.rows - 1 - row
+            return along >= leftmost && along <= rightmost
+        }
+        var cells: [Cell] = []
+        for row in rows {
+            for col in 0..<Board.cols where course.isWalkable(Cell(col, row)) { cells.append(Cell(col, row)) }
         }
 
-        // 골인 깃발
-        let flag = context.resolve(Image("flag"))
-        if last >= 0, first <= 1 {
-            let spot = CGPoint(x: size.width / 2, y: CGFloat(1.0 - cameraTop) * side)
-            context.draw(flag, in: square(at: CGPoint(x: spot.x + side * 0.2, y: spot.y - side * 0.15), side * 1.7))
+        // 바닥: 방과 통로 둘레에 먹선, 타일마다 아랫변에 두께
+        let gap = side * 0.03
+        let corner = side * 0.14
+        let rim = side * 0.1
+        for cell in cells {
+            let o = origin(cell)
+            let rect = CGRect(x: o.x - rim, y: o.y - rim, width: side + rim * 2, height: side + rim * 2 + side * 0.06)
+            context.fill(Path(roundedRect: rect, cornerRadius: corner + rim), with: .color(Theme.ink))
+        }
+        for cell in cells {
+            let light = (cell.col + cell.row) % 2 == 0
+            var color = course.isSafe(row: cell.row) ? (light ? world.safe.0 : world.safe.1) : (light ? world.tile.0 : world.tile.1)
+            if course.isGoal(row: cell.row) { color = light ? Theme.paper : Theme.yellow }
+            let o = origin(cell)
+            let rect = CGRect(x: o.x + gap, y: o.y + gap, width: side - gap * 2, height: side - gap * 2)
+            context.fill(Path(roundedRect: rect.offsetBy(dx: 0, dy: side * 0.05), cornerRadius: corner),
+                         with: .color(world.edge))
+            context.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(color))
+        }
+
+        // 골인 깃발: 오른쪽 끝
+        let flagSpot = center(Cell(Board.corridor, 0))
+        if flagSpot.x < size.width + side * 2 {
+            let flag = context.resolve(Image("flag"))
+            context.draw(flag, in: square(at: CGPoint(x: flagSpot.x + side * 0.12, y: flagSpot.y - side * 0.42), side * 1.5))
         }
 
         // 가는 곳 표시
@@ -146,8 +184,9 @@ private struct BoardPainter {
 
     private func drawPlayer(in context: inout GraphicsContext) {
         let player = context.resolve(Image("player"))
-        let x = CGFloat(game.position.x) * side
-        let y = CGFloat(game.position.y - cameraTop) * side
+        let spot = layout.point(game.position)
+        let x = spot.x
+        let y = spot.y
 
         // 맞은 뒤 무적인 동안 깜빡인다.
         var alpha = 1.0

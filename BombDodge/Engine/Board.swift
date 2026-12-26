@@ -1,6 +1,7 @@
 import Foundation
 
-/// 판 위의 한 칸. col은 왼쪽부터 0, row는 맨 위(골인 지점)부터 0.
+/// 판 위의 한 칸. row는 가는 방향의 줄로, 골인 지점이 0이고 출발점이 가장 크다. col은 그 줄 안에서의 자리.
+/// 화면에는 눕혀서 그린다: 출발점이 왼쪽, 골인 지점이 오른쪽, col 0이 위.
 struct Cell: Hashable {
     var col: Int
     var row: Int
@@ -15,9 +16,11 @@ struct Cell: Hashable {
     }
 }
 
-/// 길의 너비. 길이는 스테이지(`Course`)마다 다르다.
+/// 방의 너비(가는 방향에 수직). 길이는 스테이지(`Course`)마다 다르다.
 enum Board {
     static let cols = 7
+    /// 방과 방을 잇는 통로가 지나는 자리
+    static let corridor = cols / 2
 }
 
 /// 판 위의 연속 좌표. 칸 (c, r)의 중심은 (c + 0.5, r + 0.5).

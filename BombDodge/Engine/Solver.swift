@@ -37,7 +37,7 @@ enum Solver {
         return danger
     }
 
-    /// from에서 time에 출발해 구간 위쪽 안전지대(top - 1번 줄)에 닿는 가장 빠른 길.
+    /// from에서 time에 출발해 방 건너편 통로(top - 1번 줄)에 닿는 가장 빠른 길.
     /// 틱마다 있어야 할(향해야 할) 칸의 목록이다. 길이 없으면 nil.
     static func route(through zone: Zone, from origin: Cell, at time: Double) -> [Cell]? {
         struct State: Hashable {
@@ -49,7 +49,10 @@ enum Solver {
         let start = Int((time / tick).rounded(.down))
         func phase(_ k: Int) -> Int { (start + k) % count }
         func allowed(_ cell: Cell) -> Bool {
-            cell.col >= 0 && cell.col < Board.cols && cell.row >= zone.top - 1 && cell.row <= zone.bottom + 1
+            // 방 안은 어디든, 방 앞뒤의 통로는 가운데 한 칸만
+            guard cell.col >= 0, cell.col < Board.cols else { return false }
+            if zone.contains(row: cell.row) { return true }
+            return (cell.row == zone.top - 1 || cell.row == zone.bottom + 1) && cell.col == Board.corridor
         }
         guard allowed(origin) else { return nil }
 
@@ -101,6 +104,6 @@ enum Solver {
 
     /// 아래 안전지대에서 기다리다 들어가면 위 안전지대까지 갈 수 있는지
     static func traversable(_ zone: Zone) -> Bool {
-        route(through: zone, from: Cell(Board.cols / 2, zone.bottom + 1), at: 0) != nil
+        route(through: zone, from: Cell(Board.corridor, zone.bottom + 1), at: 0) != nil
     }
 }

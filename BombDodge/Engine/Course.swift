@@ -56,8 +56,8 @@ struct Zone: Equatable {
     }
 }
 
-/// 스테이지 하나의 길. 맨 아래에서 출발해 맨 위 골인 지점까지 간다.
-/// 폭발 구간 사이사이에 안전지대(두 줄)가 있고, 맞으면 마지막으로 밟은 안전지대로 돌아간다.
+/// 스테이지 하나의 길. 폭탄이 터지는 방(구간)들이 한 칸 너비의 좁은 통로로 이어진다.
+/// 통로(두 칸)는 안전지대이고, 맞으면 마지막으로 밟은 통로로 돌아간다. 출발점과 골인 지점도 통로다.
 struct Course: Equatable {
     static let stageCount = 60
     static let stagesPerWorld = 10
@@ -69,7 +69,7 @@ struct Course: Equatable {
     let zones: [Zone]
 
     var world: Int { (stage - 1) / Course.stagesPerWorld }
-    var start: Cell { Cell(Board.cols / 2, rows - 1) }
+    var start: Cell { Cell(Board.corridor, rows - 1) }
 
     func contains(_ cell: Cell) -> Bool {
         cell.col >= 0 && cell.col < Board.cols && cell.row >= 0 && cell.row < rows
@@ -80,6 +80,11 @@ struct Course: Equatable {
     }
 
     func isSafe(row: Int) -> Bool { zone(atRow: row) == nil }
+
+    /// 밟을 수 있는 칸: 방 안은 어디든, 통로는 가운데 한 칸
+    func isWalkable(_ cell: Cell) -> Bool {
+        contains(cell) && (cell.col == Board.corridor || !isSafe(row: cell.row))
+    }
     func isGoal(row: Int) -> Bool { row < Course.safeRows }
 
     /// row보다 위에 있는 가장 가까운 폭발 구간
@@ -91,7 +96,7 @@ struct Course: Equatable {
     func checkpoint(forRow row: Int) -> Cell {
         var bottom = row
         while bottom + 1 < rows, isSafe(row: bottom + 1) { bottom += 1 }
-        return Cell(Board.cols / 2, bottom)
+        return Cell(Board.corridor, bottom)
     }
 
     /// 0(출발) → 1(골인)

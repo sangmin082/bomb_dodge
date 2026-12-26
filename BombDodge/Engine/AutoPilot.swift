@@ -24,11 +24,11 @@ struct AutoPilot {
 
         let cell = game.playerCell
         let zone = game.course.zone(atRow: cell.row) ?? game.course.zoneAbove(row: cell.row)
-        guard let zone else { return Cell(cell.col, 0) }
+        guard let zone else { return Cell(Board.corridor, 0) }
 
         if !zone.contains(row: cell.row) {
             // 구간 바로 아랫줄까지 올라가서 멈춘 뒤 길을 찾는다.
-            let entry = Cell(cell.col, zone.bottom + 1)
+            let entry = Cell(Board.corridor, zone.bottom + 1)
             if cell != entry || game.isMoving { return entry }
         }
         guard let route = Solver.route(through: zone, from: cell, at: game.time) else { return cell }
