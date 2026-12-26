@@ -61,7 +61,8 @@ private struct BoardPainter {
         let course = game.course
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(world.background))
 
-        let first = max(0, Int(cameraTop.rounded(.down)))
+        // 길이 화면보다 짧으면 골인 지점 너머(음수 줄)까지 골인 무늬로 채운다.
+        let first = Int(cameraTop.rounded(.down))
         let last = min(course.rows - 1, Int((cameraTop + Double(size.height / side)).rounded(.up)))
         guard first <= last else { return }
 
@@ -69,11 +70,11 @@ private struct BoardPainter {
         let gap = side * 0.03
         let corner = side * 0.14
         for row in first...last {
-            let safe = course.isSafe(row: row)
-            let goal = course.isGoal(row: row)
+            let goal = row < Course.safeRows
+            let safe = goal || course.isSafe(row: row)
             for col in 0..<Board.cols {
                 let cell = Cell(col, row)
-                let light = (col + row) % 2 == 0
+                let light = abs(col + row) % 2 == 0
                 var color = safe ? (light ? world.safe.0 : world.safe.1) : (light ? world.tile.0 : world.tile.1)
                 if goal { color = light ? Theme.paper : Theme.yellow }
                 let o = origin(cell)

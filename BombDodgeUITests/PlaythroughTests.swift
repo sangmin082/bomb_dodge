@@ -18,7 +18,7 @@ final class PlaythroughTests: XCTestCase {
     private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:]) {
         let locale = language == "ko" ? "ko_KR" : "en_US"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
-                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO"]
+                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO", "-uiTestReset", "YES"]
         for (stage, stars) in cleared {
             app.launchArguments += ["-stage.stars.\(stage)", "\(stars)"]
         }

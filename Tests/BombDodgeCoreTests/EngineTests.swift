@@ -53,7 +53,7 @@ final class EngineTests: XCTestCase {
     }
 
     func testCoursesGetLonger() {
-        XCTAssertEqual(Course(stage: 1).zones.count, 1)
+        XCTAssertEqual(Course(stage: 1).zones.count, 2)
         XCTAssertEqual(Course(stage: 60).zones.count, 6)
         XCTAssertGreaterThan(Course(stage: 60).rows, Course(stage: 1).rows)
         XCTAssertEqual(Course(stage: 1).world, 0)

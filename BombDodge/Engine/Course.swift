@@ -108,7 +108,7 @@ struct Course: Equatable {
         var rng = SeededRandom(seed: UInt64(stage) &* 7919 &+ 12345)
         let ease = Double(min(stage, Course.stageCount) - 1) / Double(Course.stageCount - 1)
 
-        let count = min(6, 1 + stage / 4)
+        let count = min(6, 2 + stage / 5)
         let unlocked = ZonePattern.allCases.filter { $0.unlockStage <= stage }
         let fresh = ZonePattern.allCases.first { $0.unlockStage == stage }
 
