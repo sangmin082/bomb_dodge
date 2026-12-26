@@ -116,7 +116,10 @@ private struct BoardPainter {
         }
         for cell in cells {
             let light = (cell.col + cell.row) % 2 == 0
-            var color = course.isSafe(row: cell.row) ? (light ? world.safe.0 : world.safe.1) : (light ? world.tile.0 : world.tile.1)
+            // 통로와 방 안의 안전 칸은 밝은 색
+            let safeSpot = course.isSafeSpot(cell)
+            let calm = safeSpot || course.isSafe(row: cell.row)
+            var color = calm ? (light ? world.safe.0 : world.safe.1) : (light ? world.tile.0 : world.tile.1)
             if course.isGoal(row: cell.row) { color = light ? Theme.paper : Theme.yellow }
             let o = origin(cell)
             let rect = CGRect(x: o.x + gap, y: o.y + gap, width: side - gap * 2, height: side - gap * 2)
@@ -126,6 +129,12 @@ private struct BoardPainter {
             // 타일 윗변의 밝은 빛
             let shine = CGRect(x: rect.minX + side * 0.1, y: rect.minY + side * 0.07, width: rect.width - side * 0.2, height: side * 0.07)
             context.fill(Path(roundedRect: shine, cornerRadius: side * 0.035), with: .color(Color.white.opacity(0.22)))
+
+            // 안전 칸에는 동그란 표시: 여기서는 터지지 않는다
+            if safeSpot {
+                let ring = Path(ellipseIn: square(at: center(cell), side * 0.44))
+                context.stroke(ring, with: .color(Theme.ink.opacity(0.2)), lineWidth: side * 0.07)
+            }
 
             // 통로에는 가는 방향 화살표
             if course.isSafe(row: cell.row), !course.isGoal(row: cell.row) {
@@ -260,7 +269,9 @@ private struct BoardPainter {
                 let spot = CGPoint(x: o.x + side * CGFloat(0.5 + (noise(along, lane, 1) - 0.5) * 0.5),
                                    y: o.y + side * CGFloat(0.5 + (noise(along, lane, 2) - 0.5) * 0.5))
                 let pick = noise(along, lane, 3)
-                if pick < 0.12 {
+                // 방 안의 벽 자리는 장식으로 촘촘히 채워 막힌 곳임을 보여 준다.
+                let wall = lane >= 0 && lane < Board.cols && course.zone(atRow: cell.row) != nil
+                if pick < (wall ? 0.7 : 0.12) {
                     context.draw(decor, in: square(at: spot, side * CGFloat(0.8 + 0.3 * noise(along, lane, 4))))
                 } else if pick < 0.42 {
                     let width = side * CGFloat(0.25 + 0.45 * noise(along, lane, 4))

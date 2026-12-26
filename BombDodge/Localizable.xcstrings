@@ -305,6 +305,22 @@
         }
       }
     },
+    "방 안의 밝은 칸(동그란 표시)은 안전 칸입니다. 절대 터지지 않으니 거기서 박자를 기다렸다가 다음 안전 칸으로 건너가세요." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The light tiles with a ring inside a room are safe tiles. They never explode, so wait there for the beat and hop to the next one."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방 안의 밝은 칸(동그란 표시)은 안전 칸입니다. 절대 터지지 않으니 거기서 박자를 기다렸다가 다음 안전 칸으로 건너가세요."
+          }
+        }
+      }
+    },
     "방과 방을 잇는 좁은 통로는 안전지대입니다. 여기서는 터지지 않습니다." : {
       "localizations" : {
         "en" : {
@@ -317,6 +333,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "방과 방을 잇는 좁은 통로는 안전지대입니다. 여기서는 터지지 않습니다."
+          }
+        }
+      }
+    },
+    "벽은 지나갈 수 없습니다. 멀리 눌러도 벽을 돌아서 갑니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You cannot walk through walls. Tap far away and you walk around them."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "벽은 지나갈 수 없습니다. 멀리 눌러도 벽을 돌아서 갑니다."
           }
         }
       }

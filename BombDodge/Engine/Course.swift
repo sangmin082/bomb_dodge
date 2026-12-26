@@ -14,6 +14,7 @@ enum ZonePattern: String, CaseIterable {
     case diamond    // 가운데에서 마름모로 퍼지며
     case zigzag     // 빗금이 비스듬히 차례차례
     case press      // 양쪽 끝에서 가운데로 조여 오며
+    case flow       // 들어온 곳에서부터 길을 따라 흘러가며
 
     /// 이 스테이지에서 처음 나온다.
     var unlockStage: Int {
@@ -30,6 +31,50 @@ enum ZonePattern: String, CaseIterable {
         case .diamond: return 24
         case .zigzag: return 32
         case .press: return 42
+        case .flow: return 4
+        }
+    }
+}
+
+/// 방의 생김새. 벽(밟을 수 없는 칸)이 길을 만든다. 첫 줄과 끝 줄은 늘 트여 있다.
+enum ZoneLayout: String, CaseIterable {
+    case open       // 벽 없이 트인 방
+    case donut      // 가운데 덩어리를 두고 위아래 두 갈래 길
+    case lanes      // 벽 두 줄로 나뉜 세 갈래 길
+    case serpentine // 벽을 번갈아 돌아가는 구불구불한 길
+    case pillars    // 기둥이 격자로 선 방
+    case winding    // 세 칸 너비로 굽이치는 길
+
+    /// 이 스테이지부터 나온다.
+    var unlockStage: Int {
+        switch self {
+        case .open: return 1
+        case .donut: return 3
+        case .lanes: return 6
+        case .serpentine: return 8
+        case .pillars: return 11
+        case .winding: return 14
+        }
+    }
+
+    /// 방의 i번째 줄(들어가는 쪽이 0)에서 col 자리가 벽인지
+    func isWall(col: Int, index i: Int, height: Int) -> Bool {
+        guard i > 0, i < height - 1 else { return false }
+        switch self {
+        case .open:
+            return false
+        case .donut:
+            return col >= 2 && col <= 4
+        case .lanes:
+            return col == 2 || col == 4
+        case .serpentine:
+            guard i % 2 == 1 else { return false }
+            return i % 4 == 1 ? col < Board.cols - 2 : col > 1
+        case .pillars:
+            return i % 2 == 1 && col % 2 == 1
+        case .winding:
+            let track = [3, 4, 5, 4, 3, 2, 1, 2]
+            return abs(col - track[i % track.count]) > 1
         }
     }
 }
@@ -51,6 +96,11 @@ struct Zone: Equatable {
     var beats: [Beat]
     /// 겹쳐 놓은 두 번째 패턴 (뒤쪽 스테이지의 겹친 방)
     var overlay: ZonePattern? = nil
+    var layout: ZoneLayout = .open
+    /// 벽: 밟을 수 없는 칸
+    var walls: Set<Cell> = []
+    /// 안전 칸: 방 안에 있지만 절대 터지지 않는다. 여기서 박자를 기다린다.
+    var safeSpots: Set<Cell> = []
 
     var bottom: Int { top + height - 1 }
 
@@ -94,7 +144,50 @@ struct Course: Equatable {
 
     /// 밟을 수 있는 칸: 방 안은 어디든, 통로는 가운데 한 칸
     func isWalkable(_ cell: Cell) -> Bool {
-        contains(cell) && (cell.col == Board.corridor || !isSafe(row: cell.row))
+        guard contains(cell) else { return false }
+        guard let zone = zone(atRow: cell.row) else { return cell.col == Board.corridor }
+        return !zone.walls.contains(cell)
+    }
+
+    /// 방 안의 안전 칸인지
+    func isSafeSpot(_ cell: Cell) -> Bool {
+        zone(atRow: cell.row)?.safeSpots.contains(cell) ?? false
+    }
+
+    /// from에서 to까지 걸어가는 가장 짧은 길 (from 다음 칸부터 to까지). 같은 칸이면 [to], 갈 수 없으면 빈 배열.
+    func path(from: Cell, to: Cell) -> [Cell] {
+        guard isWalkable(from), isWalkable(to) else { return [] }
+        if from == to { return [to] }
+        var parent: [Cell: Cell] = [from: from]
+        var queue = [from]
+        var head = 0
+        while head < queue.count {
+            let cell = queue[head]
+            head += 1
+            if cell == to { break }
+            for next in [Cell(cell.col, cell.row - 1), Cell(cell.col + 1, cell.row),
+                         Cell(cell.col - 1, cell.row), Cell(cell.col, cell.row + 1)]
+            where parent[next] == nil && isWalkable(next) {
+                parent[next] = cell
+                queue.append(next)
+            }
+        }
+        guard parent[to] != nil else { return [] }
+        var path = [to]
+        while let before = parent[path[0]], before != from { path.insert(before, at: 0) }
+        return path
+    }
+
+    /// cell에서 가장 가까운 밟을 수 있는 칸
+    func nearestWalkable(to cell: Cell) -> Cell? {
+        if isWalkable(cell) { return cell }
+        var best: Cell?
+        for row in max(0, cell.row - 4)...min(rows - 1, cell.row + 4) {
+            for col in 0..<Board.cols where isWalkable(Cell(col, row)) {
+                if best == nil || Cell(col, row).distance(to: cell) < best!.distance(to: cell) { best = Cell(col, row) }
+            }
+        }
+        return best
     }
     func isGoal(row: Int) -> Bool { row < Course.safeRows }
 
@@ -169,39 +262,71 @@ struct Course: Equatable {
             if layered.contains(index) {
                 overlay = rng.pick([ZonePattern.scatter, .wave, .shutter].filter { $0 != pattern })
             }
-            zones.append(Course.makeZone(pattern, overlay: overlay, top: top, height: height, ease: ease, rng: &rng))
+            // 생김새: 처음 두 스테이지는 트인 방, 그 뒤로는 열린 것 가운데서 고른다 (트인 방은 가끔만).
+            var layout = ZoneLayout.open
+            let shapes = ZoneLayout.allCases.filter { $0 != .open && $0.unlockStage <= level }
+            if !shapes.isEmpty, rng.int(4) != 0 { layout = rng.pick(shapes) }
+            if let first = ZoneLayout.allCases.first(where: { $0.unlockStage == level }), index == count - 1, daily == nil {
+                layout = first   // 새 생김새는 마지막 방에서 보여 준다
+            }
+            zones.append(Course.makeZone(pattern, overlay: overlay, layout: layout, top: top, height: height,
+                                         ease: ease, rng: &rng))
             bottom = top - Course.safeRows - 1
         }
         self.zones = zones
     }
 
     /// 지나갈 길이 있는지(`Solver`) 확인하고, 없으면 주기를 늘려 다시 만든다.
-    private static func makeZone(_ pattern: ZonePattern, overlay: ZonePattern?, top: Int, height: Int, ease: Double,
-                                 rng: inout SeededRandom) -> Zone {
+    private static func makeZone(_ pattern: ZonePattern, overlay: ZonePattern?, layout: ZoneLayout, top: Int,
+                                 height: Int, ease: Double, rng: inout SeededRandom) -> Zone {
         let seed = rng.next()
         for attempt in 0..<12 {
             var local = SeededRandom(seed: seed)
-            let zone = build(pattern, overlay: overlay, top: top, height: height, ease: ease,
+            let zone = build(pattern, overlay: overlay, layout: layout, top: top, height: height, ease: ease,
                              slack: 1 + 0.15 * Double(attempt), rng: &local)
             if Solver.traversable(zone) { return zone }
         }
-        // 겹친 방이 끝내 안 되면 겹치지 않은 방으로
+        // 겹친 방이 끝내 안 되면 겹치지 않은 방으로, 그래도 안 되면 트인 방으로
+        var local = SeededRandom(seed: seed)
         if overlay != nil {
-            var local = SeededRandom(seed: seed)
-            return makeZone(pattern, overlay: nil, top: top, height: height, ease: ease, rng: &local)
+            return makeZone(pattern, overlay: nil, layout: layout, top: top, height: height, ease: ease, rng: &local)
+        }
+        if layout != .open {
+            return makeZone(pattern, overlay: nil, layout: .open, top: top, height: height, ease: ease, rng: &local)
         }
         // 여기까지 오는 일은 없어야 하지만, 못 지나가는 구간을 내느니 쉬운 구간을 낸다.
-        var local = SeededRandom(seed: seed)
-        return build(.rows, overlay: nil, top: top, height: height, ease: 0, slack: 1.5, rng: &local)
+        return build(.rows, overlay: nil, layout: .open, top: top, height: height, ease: 0, slack: 1.5, rng: &local)
     }
 
-    private static func build(_ pattern: ZonePattern, overlay: ZonePattern?, top: Int, height: Int, ease: Double,
-                              slack: Double, rng: inout SeededRandom) -> Zone {
+    private static func build(_ pattern: ZonePattern, overlay: ZonePattern?, layout: ZoneLayout, top: Int, height: Int,
+                              ease: Double, slack: Double, rng: inout SeededRandom) -> Zone {
+        let bottom = top + height - 1
+        // 벽과 바닥. 줄 번호는 들어가는 쪽(bottom)이 0번째다.
+        var walls = Set<Cell>()
+        var floor: [Cell] = []
+        for row in top...bottom {
+            for col in 0..<Board.cols {
+                if layout.isWall(col: col, index: bottom - row, height: height) {
+                    walls.insert(Cell(col, row))
+                } else {
+                    floor.append(Cell(col, row))
+                }
+            }
+        }
+        // 안전 칸: 통로 줄(가운데)과 첫·끝 줄은 피한다. 뒤로 갈수록 줄어든다.
+        let spots = floor.filter { $0.col != Board.corridor && $0.row != top && $0.row != bottom }
+        let wanted = max(1, Int((Double(height) / 2.5 * (1 - 0.6 * ease)).rounded()))
+        let safeSpots = Set(rng.shuffled(spots).prefix(wanted))
+        let cells = floor.filter { !safeSpots.contains($0) }
+        let entry = Cell(Board.corridor, bottom)
+
         let baseWarn = 1.0 - 0.42 * ease
-        var (period, beats) = beats(pattern, top: top, height: height, ease: ease, light: false, rng: &rng)
+        var (period, beats) = beats(pattern, cells: cells, walls: walls, entry: entry, top: top, height: height,
+                                    ease: ease, light: false, rng: &rng)
         if let overlay {
             // 두 번째 패턴은 성기게, 박자를 반 박 어긋나게 얹는다.
-            let (other, extra) = Course.beats(overlay, top: top, height: height, ease: ease, light: true, rng: &rng)
+            let (other, extra) = Course.beats(overlay, cells: cells, walls: walls, entry: entry, top: top,
+                                              height: height, ease: ease, light: true, rng: &rng)
             period = max(period, other) * 1.15
             let shift = 0.5 / Double(max(1, extra.count))
             for beat in extra {
@@ -211,17 +336,19 @@ struct Course: Equatable {
         period = Solver.quantize(period * slack)
         let warn = min(baseWarn * (1 + (slack - 1) * 0.5), period * 0.55)
         return Zone(pattern: pattern, top: top, height: height, period: period, warn: warn,
-                    beats: beats.filter { !$0.cells.isEmpty }, overlay: overlay)
+                    beats: beats.filter { !$0.cells.isEmpty }, overlay: overlay, layout: layout,
+                    walls: walls, safeSpots: safeSpots)
     }
 
     /// 패턴 하나의 주기와 폭발들. light면 다른 패턴 위에 얹을 성긴 판.
-    private static func beats(_ pattern: ZonePattern, top: Int, height: Int, ease: Double, light: Bool,
+    /// cells는 터질 수 있는 칸(벽과 안전 칸을 뺀 바닥).
+    private static func beats(_ pattern: ZonePattern, cells: [Cell], walls: Set<Cell>, entry: Cell, top: Int,
+                              height: Int, ease: Double, light: Bool,
                               rng: inout SeededRandom) -> (Double, [Beat]) {
         let basePeriod = 2.6 - 1.15 * ease
         var period = basePeriod
         var beats: [Beat] = []
 
-        let cells: [Cell] = (0..<height).flatMap { index in (0..<Board.cols).map { Cell($0, top + index) } }
         func group(_ key: (Cell, Int) -> Int?, count: Int) -> [Beat] {
             (0..<count).map { k in
                 Beat(phase: Double(k) / Double(count), cells: Set(cells.filter { key($0, $0.row - top) == k }))
@@ -295,6 +422,26 @@ struct Course: Equatable {
                 let ring = cells.filter { $0.distance(to: center) == distance }
                 beats.append(Beat(phase: Double(distance) / Double(steps), cells: Set(ring)))
             }
+
+        case .flow:
+            // 들어온 곳에서부터 걸어서 몇 칸 떨어졌는지에 따라, 길을 따라 흘러가듯 차례로 터진다.
+            var steps: [Cell: Int] = [entry: 0]
+            var queue = [entry]
+            var head = 0
+            while head < queue.count {
+                let cell = queue[head]
+                head += 1
+                for next in [Cell(cell.col, cell.row - 1), Cell(cell.col + 1, cell.row),
+                             Cell(cell.col - 1, cell.row), Cell(cell.col, cell.row + 1)]
+                where steps[next] == nil && next.col >= 0 && next.col < Board.cols
+                    && next.row >= top && next.row < top + height && !walls.contains(next) {
+                    steps[next] = steps[cell]! + 1
+                    queue.append(next)
+                }
+            }
+            let count = 4
+            period = Double(count) * (0.5 - 0.14 * ease)
+            beats = group({ cell, _ in (steps[cell] ?? 0) % count }, count: count)
 
         case .zigzag:
             // 빗금 네 벌이 차례로 터진다.

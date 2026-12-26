@@ -44,6 +44,8 @@ struct Game {
     private(set) var position: Vec
     /// 가고 있는 칸
     private(set) var target: Cell?
+    /// 거기까지 가는 길 (지나갈 칸들, 마지막이 target)
+    private(set) var route: [Cell] = []
     /// 마지막으로 움직인 방향 (길이 1)
     private(set) var facing = Vec(x: 0, y: -1)
     private(set) var blasts: [Blast] = []
@@ -90,22 +92,42 @@ struct Game {
         lives = 1
         position = Vec.center(of: checkpoint)
         target = nil
+        route = []
         invulnerableUntil = time + Game.graceTime
         state = .playing
         return true
     }
 
-    /// 이 칸으로 걸어간다. 길 밖이면 가장 가까운 칸으로 (통로 옆을 누르면 통로로).
+    /// 이 칸으로 걸어간다. 벽을 돌아가는 가장 짧은 길로 간다.
+    /// 길 밖이나 벽을 누르면 가장 가까운 칸으로 (통로 옆을 누르면 통로로).
     mutating func go(to cell: Cell) {
         guard state == .playing else { return }
         var goal = Cell(min(Board.cols - 1, max(0, cell.col)), min(course.rows - 1, max(0, cell.row)))
         if course.isSafe(row: goal.row) { goal.col = Board.corridor }
-        target = goal
+        guard let reachable = course.nearestWalkable(to: goal) else { return }
+        if reachable == target { return }
+        let path = course.path(from: playerCell, to: reachable)
+        guard !path.isEmpty else { return }
+        route = path
+        target = reachable
     }
 
-    /// (x, y)에 설 수 있는지
-    private func canStand(x: Double, y: Double) -> Bool {
-        course.isWalkable(Cell(Int(x.rounded(.down)), Int(y.rounded(.down))))
+    /// 지금 자리에서 그 칸 가운데까지 벽에 걸리지 않고 곧게 갈 수 있는지
+    private func canWalkStraight(to cell: Cell) -> Bool {
+        let goal = Vec.center(of: cell)
+        let delta = Vec(x: goal.x - position.x, y: goal.y - position.y)
+        let steps = max(1, Int((delta.length / 0.12).rounded(.up)))
+        for step in 1...steps {
+            let t = Double(step) / Double(steps)
+            let x = position.x + delta.x * t
+            let y = position.y + delta.y * t
+            // 벽 모서리를 스치지 않게 몸 너비만큼 여유를 둔다.
+            for (dx, dy) in [(0.0, 0.0), (0.22, 0.0), (-0.22, 0.0), (0.0, 0.22), (0.0, -0.22)] {
+                let cell = Cell(Int((x + dx).rounded(.down)), Int((y + dy).rounded(.down)))
+                if !course.isWalkable(cell) { return false }
+            }
+        }
+        return true
     }
 
     /// dt초만큼 진행한다.
@@ -115,31 +137,31 @@ struct Game {
         var events: [GameEvent] = []
         time += dt
 
-        // 이동: 목표 칸의 가운데까지 곧게 걷는다.
-        if let target {
-            let goal = Vec.center(of: target)
-            let delta = Vec(x: goal.x - position.x, y: goal.y - position.y)
-            let distance = delta.length
-            let reach = Game.speed * dt
-            if distance <= reach {
-                position = goal
-                self.target = nil
-            } else {
-                facing = Vec(x: delta.x / distance, y: delta.y / distance)
-                let ahead = Vec(x: position.x + facing.x * reach, y: position.y + facing.y * reach)
-                // 벽에 막히면 벽을 따라 미끄러진다: 먼저 나아가는 쪽, 안 되면 옆으로.
-                let forward = position.y + min(reach, abs(delta.y)) * (delta.y < 0 ? -1 : 1)
-                let sideways = position.x + min(reach, abs(delta.x)) * (delta.x < 0 ? -1 : 1)
-                if canStand(x: ahead.x, y: ahead.y) {
-                    position = ahead
-                } else if abs(delta.y) > 1e-9, canStand(x: position.x, y: forward) {
-                    position.y = forward
-                } else if abs(delta.x) > 1e-9, canStand(x: sideways, y: position.y) {
-                    position.x = sideways
+        // 이동: 길을 따라 걷되, 곧게 갈 수 있는 데까지는 질러간다.
+        if target != nil {
+            var reach = Game.speed * dt
+            while reach > 1e-9, !route.isEmpty {
+                var skip = 0
+                for index in stride(from: min(route.count - 1, 8), through: 1, by: -1) where canWalkStraight(to: route[index]) {
+                    skip = index
+                    break
+                }
+                if skip > 0 { route.removeFirst(skip) }
+                let goal = Vec.center(of: route[0])
+                let delta = Vec(x: goal.x - position.x, y: goal.y - position.y)
+                let distance = delta.length
+                if distance <= reach {
+                    position = goal
+                    reach -= distance
+                    route.removeFirst()
                 } else {
-                    self.target = nil
+                    facing = Vec(x: delta.x / distance, y: delta.y / distance)
+                    position.x += facing.x * reach
+                    position.y += facing.y * reach
+                    reach = 0
                 }
             }
+            if route.isEmpty { target = nil }
         }
 
         let cell = playerCell
@@ -183,6 +205,7 @@ struct Game {
                         // 마지막 안전지대에서 다시 시작한다.
                         position = Vec.center(of: checkpoint)
                         target = nil
+                        route = []
                         invulnerableUntil = time + Game.graceTime
                     }
                 }
