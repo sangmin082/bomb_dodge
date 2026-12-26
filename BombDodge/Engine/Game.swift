@@ -80,10 +80,17 @@ struct Game {
     /// 깼을 때의 별: 남은 목숨
     var stars: Int { state == .cleared ? lives : 0 }
 
-    /// 이 칸으로 걸어간다. 길 밖이면 가장 가까운 칸으로.
+    /// 이 칸으로 걸어간다. 길 밖이면 가장 가까운 칸으로 (통로 옆을 누르면 통로로).
     mutating func go(to cell: Cell) {
         guard state == .playing else { return }
-        target = Cell(min(Board.cols - 1, max(0, cell.col)), min(course.rows - 1, max(0, cell.row)))
+        var goal = Cell(min(Board.cols - 1, max(0, cell.col)), min(course.rows - 1, max(0, cell.row)))
+        if course.isSafe(row: goal.row) { goal.col = Board.corridor }
+        target = goal
+    }
+
+    /// (x, y)에 설 수 있는지
+    private func canStand(x: Double, y: Double) -> Bool {
+        course.isWalkable(Cell(Int(x.rounded(.down)), Int(y.rounded(.down))))
     }
 
     /// dt초만큼 진행한다.
@@ -104,8 +111,19 @@ struct Game {
                 self.target = nil
             } else {
                 facing = Vec(x: delta.x / distance, y: delta.y / distance)
-                position.x += facing.x * reach
-                position.y += facing.y * reach
+                let ahead = Vec(x: position.x + facing.x * reach, y: position.y + facing.y * reach)
+                // 벽에 막히면 벽을 따라 미끄러진다: 먼저 나아가는 쪽, 안 되면 옆으로.
+                let forward = position.y + min(reach, abs(delta.y)) * (delta.y < 0 ? -1 : 1)
+                let sideways = position.x + min(reach, abs(delta.x)) * (delta.x < 0 ? -1 : 1)
+                if canStand(x: ahead.x, y: ahead.y) {
+                    position = ahead
+                } else if abs(delta.y) > 1e-9, canStand(x: position.x, y: forward) {
+                    position.y = forward
+                } else if abs(delta.x) > 1e-9, canStand(x: sideways, y: position.y) {
+                    position.x = sideways
+                } else {
+                    self.target = nil
+                }
             }
         }
 

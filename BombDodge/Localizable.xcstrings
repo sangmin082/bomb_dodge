@@ -145,22 +145,6 @@
         }
       }
     },
-    "맨 아래에서 출발해 맨 위 깃발까지 가면 성공입니다." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start at the bottom and reach the flag at the top to clear the stage."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "맨 아래에서 출발해 맨 위 깃발까지 가면 성공입니다."
-          }
-        }
-      }
-    },
     "목숨 %lld" : {
       "localizations" : {
         "en" : {
@@ -209,6 +193,22 @@
         }
       }
     },
+    "방과 방을 잇는 좁은 통로는 안전지대입니다. 여기서는 터지지 않습니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The narrow passages between rooms are safe. Nothing explodes there."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방과 방을 잇는 좁은 통로는 안전지대입니다. 여기서는 터지지 않습니다."
+          }
+        }
+      }
+    },
     "별" : {
       "localizations" : {
         "en" : {
@@ -253,22 +253,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "사막"
-          }
-        }
-      }
-    },
-    "색이 다른 두 줄은 안전지대입니다. 여기서는 터지지 않습니다." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The two rows in a different color are a safe zone. Nothing explodes there."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "색이 다른 두 줄은 안전지대입니다. 여기서는 터지지 않습니다."
           }
         }
       }
@@ -401,6 +385,22 @@
         }
       }
     },
+    "왼쪽에서 출발해 오른쪽 끝 깃발까지 가면 성공입니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start on the left and reach the flag at the far right to clear the stage."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽에서 출발해 오른쪽 끝 깃발까지 가면 성공입니다."
+          }
+        }
+      }
+    },
     "용암 동굴" : {
       "localizations" : {
         "en" : {
@@ -529,18 +529,18 @@
         }
       }
     },
-    "터지는 순간 그 칸에 서 있으면 목숨을 하나 잃고, 마지막으로 밟은 안전지대로 돌아갑니다." : {
+    "터지는 순간 그 칸에 서 있으면 목숨을 하나 잃고, 마지막으로 지난 통로로 돌아갑니다." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you are standing on it when it explodes, you lose a life and go back to the last safe zone you reached."
+            "value" : "If you are standing on it when it explodes, you lose a life and go back to the last passage you reached."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "터지는 순간 그 칸에 서 있으면 목숨을 하나 잃고, 마지막으로 밟은 안전지대로 돌아갑니다."
+            "value" : "터지는 순간 그 칸에 서 있으면 목숨을 하나 잃고, 마지막으로 지난 통로로 돌아갑니다."
           }
         }
       }
@@ -593,18 +593,18 @@
         }
       }
     },
-    "폭탄은 구간마다 정해진 박자로 되풀이됩니다. 잠깐 지켜보고 박자를 읽으세요." : {
+    "폭탄은 방마다 정해진 박자로 되풀이됩니다. 통로에서 잠깐 지켜보고 박자를 읽으세요." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Each section repeats its bombs in a fixed rhythm. Watch for a moment and read the beat."
+            "value" : "Each room repeats its bombs in a fixed rhythm. Watch from the passage for a moment and read the beat."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "폭탄은 구간마다 정해진 박자로 되풀이됩니다. 잠깐 지켜보고 박자를 읽으세요."
+            "value" : "폭탄은 방마다 정해진 박자로 되풀이됩니다. 통로에서 잠깐 지켜보고 박자를 읽으세요."
           }
         }
       }

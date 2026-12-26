@@ -109,15 +109,49 @@ final class EngineTests: XCTestCase {
     func testWalksToTappedCellAndStops() {
         var game = Game(stage: 1)
         let start = game.course.start
+        // 통로 옆(벽)을 누르면 통로의 그 줄로 간다.
         game.go(to: Cell(start.col + 2, start.row - 1))
         XCTAssertTrue(game.isMoving)
         for _ in 0..<60 { game.step(dt: frame) }
         XCTAssertFalse(game.isMoving)
-        XCTAssertEqual(game.position, Vec.center(of: Cell(start.col + 2, start.row - 1)))
+        XCTAssertEqual(game.position, Vec.center(of: Cell(start.col, start.row - 1)))
         // 길 밖을 눌러도 길 안에 머문다.
         game.go(to: Cell(99, 999))
         for _ in 0..<120 { game.step(dt: frame) }
-        XCTAssertEqual(game.playerCell, Cell(Board.cols - 1, game.course.rows - 1))
+        XCTAssertEqual(game.playerCell, start)
+    }
+
+    /// 방 구석에서 통로를 눌러도 벽을 뚫지 않고 문으로 돌아 나간다.
+    func testWallsBlockAndSlide() {
+        for stage in [1, 20, 45] {
+            var game = Game(stage: stage)
+            let zone = game.course.zones[0]
+            let corner = Cell(0, zone.bottom)
+            let door = Cell(Board.corridor, zone.bottom + 2)
+            game.go(to: corner)
+            var visited = Set<Cell>()
+            for _ in 0..<(60 * 4) {
+                game.step(dt: frame)
+                if !game.isMoving, game.playerCell == corner { break }
+            }
+            // 맞아서 돌아갔을 수도 있으니, 구석에 닿은 경우에만 돌아 나오는 길을 본다.
+            guard game.playerCell == corner else { continue }
+            game.go(to: door)
+            for _ in 0..<(60 * 4) where game.isMoving {
+                let lives = game.lives
+                game.step(dt: frame)
+                if game.lives != lives { break }
+                visited.insert(game.playerCell)
+                XCTAssertTrue(game.course.isWalkable(game.playerCell), "stage \(stage): 벽 안 \(game.playerCell)")
+            }
+            if game.lives == Game.maxLives || visited.contains(door) {
+                XCTAssertTrue(visited.contains(door) || !game.isMoving)
+            }
+        }
+        let course = Course(stage: 1)
+        XCTAssertTrue(course.isWalkable(course.start))
+        XCTAssertFalse(course.isWalkable(Cell(0, course.rows - 1)))
+        XCTAssertTrue(course.isWalkable(Cell(0, course.zones[0].bottom)))
     }
 
     func testStartZoneIsSafeForever() {

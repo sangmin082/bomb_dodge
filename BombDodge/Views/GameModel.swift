@@ -24,7 +24,7 @@ private final class FrameTicker: NSObject {
 }
 
 /// 스테이지 한 판을 굴리는 모델. 엔진(`Game`)을 프레임마다 진행시키고, 화면에 보일 값만 관찰 대상으로 내놓는다.
-/// 판 그림은 `game`과 `cameraTop`을 프레임마다 직접 읽어 그리므로 관찰하지 않는다.
+/// 판 그림은 `game`과 `cameraLeft`를 프레임마다 직접 읽어 그리므로 관찰하지 않는다.
 @Observable
 final class GameModel {
     enum Phase {
@@ -42,11 +42,11 @@ final class GameModel {
     private(set) var hasMoved = false
 
     @ObservationIgnored private(set) var game: Game
-    /// 화면 맨 위에 보이는 줄 (소수점 포함)
-    @ObservationIgnored private(set) var cameraTop: Double = 0
-    /// 화면에 들어오는 줄 수 — 판을 그리는 쪽에서 알려 준다.
-    @ObservationIgnored var visibleRows: Double = 12 {
-        didSet { if abs(visibleRows - oldValue) > 0.01 { cameraTop = cameraGoal } }
+    /// 화면 왼쪽 끝에 보이는 자리. 출발점 쪽 끝이 0이고 오른쪽(골인 지점)으로 갈수록 커진다 (칸 단위, 소수점 포함).
+    @ObservationIgnored private(set) var cameraLeft: Double = 0
+    /// 화면 가로에 들어오는 칸 수 — 판을 그리는 쪽에서 알려 준다.
+    @ObservationIgnored var visibleSpan: Double = 7.5 {
+        didSet { if abs(visibleSpan - oldValue) > 0.01 { cameraLeft = cameraGoal } }
     }
     @ObservationIgnored private var pilot: AutoPilot?
     @ObservationIgnored private let ticker = FrameTicker()
@@ -56,17 +56,18 @@ final class GameModel {
         self.stage = stage
         game = Game(stage: stage)
         pilot = LaunchOptions.autoPilot ? AutoPilot() : nil
-        cameraTop = cameraGoal
+        cameraLeft = cameraGoal
     }
 
     var hasNextStage: Bool { stage < Course.stageCount }
 
-    /// 주인공이 화면 아래쪽 1/3 지점에 오도록 한 카메라 위치
+    /// 주인공이 화면 왼쪽 1/3 지점에 오도록 한 카메라 위치 (갈 길이 오른쪽에 넓게 보인다)
     private var cameraGoal: Double {
-        let rows = Double(game.course.rows)
-        // 길이 화면보다 짧으면 바닥에 붙인다.
-        guard rows > visibleRows else { return rows - visibleRows }
-        return min(rows - visibleRows, max(0, game.position.y - visibleRows * 0.62))
+        let length = Double(game.course.rows)
+        // 길이 화면보다 짧으면 가운데에 둔다.
+        guard length > visibleSpan else { return (length - visibleSpan) / 2 }
+        let along = length - game.position.y
+        return min(length - visibleSpan, max(0, along - visibleSpan * 0.36))
     }
 
     // MARK: - 조작
@@ -116,7 +117,7 @@ final class GameModel {
         stars = 0
         hasMoved = false
         lastFrame = nil
-        cameraTop = cameraGoal
+        cameraLeft = cameraGoal
         phase = .playing
     }
 
@@ -127,7 +128,7 @@ final class GameModel {
         let dt = min(0.05, max(0, timestamp - last))
         if pilot != nil { game.go(to: pilot!.target(for: game)) }
         handle(game.step(dt: dt))
-        cameraTop += (cameraGoal - cameraTop) * min(1, dt * 7)
+        cameraLeft += (cameraGoal - cameraLeft) * min(1, dt * 7)
     }
 
     private func handle(_ events: [GameEvent]) {

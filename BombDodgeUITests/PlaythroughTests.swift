@@ -96,8 +96,8 @@ final class PlaythroughTests: XCTestCase {
         let retry = element("retry")
         var taps = 0
         while !retry.exists, taps < 40 {
-            // 출발점 바로 위 폭발 구간을 누르고 기다린다 (맞으면 안전지대로 돌아오므로 다시 누른다).
-            tapBoard(0.5, 0.62)
+            // 출발점 오른쪽 첫 방 안을 누르고 기다린다 (맞으면 통로로 돌아오므로 다시 누른다).
+            tapBoard(0.45, 0.5)
             if taps == 0 {
                 usleep(700_000)
                 shot("07-walking")
