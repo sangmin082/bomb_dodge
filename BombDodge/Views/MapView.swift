@@ -52,6 +52,13 @@ struct MapView: View {
                 .accessibilityIdentifier("play")
                 .padding(.horizontal, 48)
                 .padding(.bottom, 14)
+                .padding(.top, 34)
+                .frame(maxWidth: .infinity)
+                .background(
+                    // 버튼 뒤로 지도가 서서히 가려진다.
+                    LinearGradient(colors: [Theme.cream.opacity(0), Theme.cream.opacity(0.92)], startPoint: .top, endPoint: .center)
+                        .allowsHitTesting(false)
+                )
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { BannerSlot() }
@@ -142,6 +149,18 @@ private struct WorldSection: View {
             GeometryReader { proxy in
                 let width = proxy.size.width
                 ZStack {
+                    // 길가 장식: 길이 굽은 반대쪽에 놓는다.
+                    ForEach(0..<stages.count, id: \.self) { index in
+                        let onLeft = bends[index % bends.count] >= 0.5
+                        let inset = width * (0.1 + 0.06 * CGFloat(index % 3))
+                        Image("decor_\(world.index)")
+                            .resizable()
+                            .frame(width: 60, height: 60)
+                            .position(x: onLeft ? inset : width - inset,
+                                      y: point(index, width: width).y + (index % 2 == 0 ? -22 : 24))
+                    }
+                    .accessibilityHidden(true)
+
                     // 길
                     Path { path in
                         path.move(to: point(0, width: width))

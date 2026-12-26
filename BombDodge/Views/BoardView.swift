@@ -98,6 +98,8 @@ private struct BoardPainter {
             let along = course.rows - 1 - row
             return along >= leftmost && along <= rightmost
         }
+        drawScenery(in: &context, from: leftmost, to: rightmost)
+
         var cells: [Cell] = []
         for row in rows {
             for col in 0..<Board.cols where course.isWalkable(Cell(col, row)) { cells.append(Cell(col, row)) }
@@ -121,6 +123,20 @@ private struct BoardPainter {
             context.fill(Path(roundedRect: rect.offsetBy(dx: 0, dy: side * 0.05), cornerRadius: corner),
                          with: .color(world.edge))
             context.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(color))
+            // 타일 윗변의 밝은 빛
+            let shine = CGRect(x: rect.minX + side * 0.1, y: rect.minY + side * 0.07, width: rect.width - side * 0.2, height: side * 0.07)
+            context.fill(Path(roundedRect: shine, cornerRadius: side * 0.035), with: .color(Color.white.opacity(0.22)))
+
+            // 통로에는 가는 방향 화살표
+            if course.isSafe(row: cell.row), !course.isGoal(row: cell.row) {
+                let c = center(cell)
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: c.x - side * 0.08, y: c.y - side * 0.14))
+                arrow.addLine(to: CGPoint(x: c.x + side * 0.08, y: c.y))
+                arrow.addLine(to: CGPoint(x: c.x - side * 0.08, y: c.y + side * 0.14))
+                context.stroke(arrow, with: .color(Theme.ink.opacity(0.22)),
+                               style: StrokeStyle(lineWidth: side * 0.075, lineCap: .round, lineJoin: .round))
+            }
         }
 
         // 골인 깃발: 오른쪽 끝
@@ -182,26 +198,77 @@ private struct BoardPainter {
         }
     }
 
+    /// 주인공: 서 있을 때, 걸을 때(두 장을 번갈아), 맞은 직후의 모습이 다르다.
     private func drawPlayer(in context: inout GraphicsContext) {
-        let player = context.resolve(Image("player"))
         let spot = layout.point(game.position)
         let x = spot.x
         let y = spot.y
+        let hurt = game.isInvulnerable
+
+        var name = "player"
+        if hurt {
+            name = "player_hurt"
+        } else if game.isMoving {
+            name = Int(game.time / 0.13) % 2 == 0 ? "player_walk1" : "player_walk2"
+        }
+        let sprite = context.resolve(Image(name))
 
         // 맞은 뒤 무적인 동안 깜빡인다.
-        var alpha = 1.0
-        if game.isInvulnerable, Int(game.time * 10) % 2 == 0 { alpha = 0.35 }
+        let alpha = hurt && Int(game.time * 10) % 2 == 0 ? 0.45 : 1.0
 
         // 걸을 때 통통 튄다.
         let hop = game.isMoving ? abs(sin(CGFloat(game.time) * 14)) : 0
-        let shadow = CGRect(x: x - side * 0.3, y: y + side * 0.24, width: side * 0.6, height: side * 0.2)
-        context.fill(Path(ellipseIn: shadow), with: .color(Theme.ink.opacity(0.25 * alpha)))
+        let shadowWidth = side * (0.6 - 0.12 * hop)
+        let shadow = CGRect(x: x - shadowWidth / 2, y: y + side * 0.24, width: shadowWidth, height: side * 0.2)
+        context.fill(Path(ellipseIn: shadow), with: .color(Theme.ink.opacity(0.25)))
 
         var layer = context
         layer.opacity = alpha
-        let width = side * (0.92 - 0.05 * hop)
-        let height = side * (0.92 + 0.05 * hop)
-        layer.draw(player, in: CGRect(x: x - width / 2, y: y - height * 0.58 - side * 0.1 * hop, width: width, height: height))
+        let width = side * (1.0 - 0.05 * hop)
+        let height = side * (1.0 + 0.05 * hop)
+        // 걷는 그림은 오른쪽을 본다. 왼쪽(출발점 쪽)으로 갈 때는 뒤집는다.
+        let goingLeft = game.isMoving && !hurt && game.facing.y > 0.3
+        layer.translateBy(x: x, y: y - height * 0.58 - side * 0.1 * hop)
+        if goingLeft { layer.scaleBy(x: -1, y: 1) }
+        layer.draw(sprite, in: CGRect(x: -width / 2, y: 0, width: width, height: height))
+    }
+
+    // MARK: - 길 밖 꾸미기
+
+    /// 자리마다 정해진 0..<1 값 (스테이지가 같으면 늘 같은 풍경)
+    private func noise(_ along: Int, _ lane: Int, _ salt: UInt64) -> Double {
+        var h = UInt64(bitPattern: Int64(along &* 73_856_093 ^ lane &* 19_349_663))
+        h = h &+ salt &* 0x9E37_79B9_7F4A_7C15 &+ UInt64(game.course.stage) &* 83_492_791
+        h ^= h >> 33
+        h = h &* 0xFF51_AFD7_ED55_8CCD
+        h ^= h >> 33
+        h = h &* 0xC4CE_B9FE_1A85_EC53
+        h ^= h >> 33
+        return Double(h % 10_000) / 10_000
+    }
+
+    /// 길 밖 빈 땅에 얼룩과 세계별 장식(덤불·선인장·나무…)을 흩어 놓는다.
+    private func drawScenery(in context: inout GraphicsContext, from leftmost: Int, to rightmost: Int) {
+        let course = game.course
+        let decor = context.resolve(Image("decor_\(world.index)"))
+        let lanes = Int((layout.top / side).rounded(.up)) + 1
+        for lane in (-lanes)...(Board.cols - 1 + lanes) {
+            for along in (leftmost - 1)...(rightmost + 1) {
+                let cell = Cell(lane, course.rows - 1 - along)
+                if course.isWalkable(cell) { continue }
+                let o = origin(cell)
+                let spot = CGPoint(x: o.x + side * CGFloat(0.5 + (noise(along, lane, 1) - 0.5) * 0.5),
+                                   y: o.y + side * CGFloat(0.5 + (noise(along, lane, 2) - 0.5) * 0.5))
+                let pick = noise(along, lane, 3)
+                if pick < 0.12 {
+                    context.draw(decor, in: square(at: spot, side * CGFloat(0.8 + 0.3 * noise(along, lane, 4))))
+                } else if pick < 0.42 {
+                    let width = side * CGFloat(0.25 + 0.45 * noise(along, lane, 4))
+                    let patch = CGRect(x: spot.x - width / 2, y: spot.y - width / 4, width: width, height: width / 2)
+                    context.fill(Path(ellipseIn: patch), with: .color(world.edge.opacity(0.22)))
+                }
+            }
+        }
     }
 }
 
@@ -226,9 +293,15 @@ struct CourseProgressBar: View {
                     context.fill(Path(ellipseIn: CGRect(x: at - 3, y: size.height / 2 - 3, width: 6, height: 6)),
                                  with: .color(Theme.ink))
                 }
+                // 끝에는 깃발, 지금 자리에는 주인공
+                context.draw(context.resolve(Image("flag")),
+                             in: CGRect(x: size.width - 20, y: size.height / 2 - 20, width: 26, height: 26))
+                let head = min(size.width - 12, max(12, size.width * progress))
+                context.draw(context.resolve(Image("player")),
+                             in: CGRect(x: head - 13, y: size.height / 2 - 14, width: 26, height: 26))
             }
         }
-        .frame(height: 16)
+        .frame(height: 28)
         .accessibilityHidden(true)
     }
 }
