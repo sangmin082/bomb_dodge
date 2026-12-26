@@ -71,14 +71,12 @@ final class PlaythroughTests: XCTestCase {
         sleep(1)
         shot("03-cleared")
 
+        // 자동 조종이 2스테이지도 금방 깨므로, 넘어가자마자 멈춘다.
         tap("next")
-        sleep(2)
-        XCTAssertEqual(element("stage").label, "스테이지 2")
-        shot("04-stage2")
-
         tap("pause")
         XCTAssertTrue(app.staticTexts["일시정지"].waitForExistence(timeout: 3))
-        shot("05-paused")
+        XCTAssertEqual(element("stage").label, "스테이지 2")
+        shot("04-paused")
         tap("to-map")
 
         XCTAssertTrue(element("play").waitForExistence(timeout: 5))
