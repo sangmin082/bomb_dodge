@@ -16,13 +16,12 @@ struct MapView: View {
     @AppStorage("settings.haptics") private var haptics = true
 
     var body: some View {
-        ZStack {
-            Theme.cream.ignoresSafeArea()
+        VStack(spacing: 0) {
+            header
 
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing: 0) {
-                        header
                         ForEach(World.all, id: \.index) { world in
                             WorldSection(world: world, current: current) { stage in
                                 Haptics.tap()
@@ -30,14 +29,30 @@ struct MapView: View {
                             }
                         }
                     }
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 110)
                 }
-                .onAppear { reader.scrollTo("stage-\(current)", anchor: .center) }
+                .onAppear {
+                    // 처음에는 맨 위(1스테이지)가 그대로 보인다.
+                    if current > 2 { reader.scrollTo("stage-\(current)", anchor: .center) }
+                }
                 .onChange(of: current) { _, stage in
                     withAnimation { reader.scrollTo("stage-\(stage)", anchor: .center) }
                 }
             }
+            .overlay(alignment: .bottom) {
+                Button {
+                    Haptics.tap()
+                    pick = StagePick(stage: current)
+                } label: {
+                    Text("스테이지 \(current) 시작")
+                }
+                .buttonStyle(ChunkyButtonStyle())
+                .accessibilityIdentifier("play")
+                .padding(.horizontal, 48)
+                .padding(.bottom, 14)
+            }
         }
+        .background(Theme.cream.ignoresSafeArea())
         .fullScreenCover(item: $pick, onDismiss: {
             current = StageProgress.current
             totalStars = StageProgress.totalStars
@@ -49,18 +64,16 @@ struct MapView: View {
         }
     }
 
+    /// 위쪽에 고정된 바: 제목, 모은 별, 규칙·진동
     private var header: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .bottom, spacing: -6) {
-                Image("boom").resizable().frame(width: 64, height: 64).rotationEffect(.degrees(-12))
-                Image("player").resizable().frame(width: 96, height: 96)
-                Image("bomb").resizable().frame(width: 64, height: 64).rotationEffect(.degrees(10))
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image("player").resizable().frame(width: 52, height: 52)
+                Text("폭탄 피하기")
+                    .font(Theme.title(32))
+                    .foregroundStyle(Theme.ink)
+                Image("bomb").resizable().frame(width: 40, height: 40).rotationEffect(.degrees(10))
             }
-            .accessibilityHidden(true)
-
-            Text("폭탄 피하기")
-                .font(Theme.title(40))
-                .foregroundStyle(Theme.ink)
 
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
@@ -90,20 +103,11 @@ struct MapView: View {
                 .accessibilityLabel(haptics ? LocalizedStringKey("진동 켜짐") : LocalizedStringKey("진동 꺼짐"))
                 .accessibilityIdentifier("haptics")
             }
-
-            Button {
-                Haptics.tap()
-                pick = StagePick(stage: current)
-            } label: {
-                Text("스테이지 \(current) 시작")
-            }
-            .buttonStyle(ChunkyButtonStyle())
-            .accessibilityIdentifier("play")
-            .padding(.horizontal, 40)
-            .padding(.top, 4)
         }
-        .padding(.top, 20)
-        .padding(.bottom, 26)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+        .background(Theme.cream)
     }
 }
 
