@@ -51,7 +51,7 @@ enum Solver {
         func allowed(_ cell: Cell) -> Bool {
             // 방 안은 어디든, 방 앞뒤의 통로는 가운데 한 칸만
             guard cell.col >= 0, cell.col < Board.cols else { return false }
-            if zone.contains(row: cell.row) { return true }
+            if zone.contains(row: cell.row) { return !zone.walls.contains(cell) }
             return (cell.row == zone.top - 1 || cell.row == zone.bottom + 1) && cell.col == Board.corridor
         }
         guard allowed(origin) else { return nil }

@@ -126,6 +126,62 @@ final class EngineTests: XCTestCase {
         XCTAssertGreaterThan(patterns.count, 4)
     }
 
+    func testRoomsHaveShapesAndSafeSpots() {
+        var layouts = Set<ZoneLayout>()
+        for stage in 1...Course.stageCount {
+            let course = Course(stage: stage)
+            for zone in course.zones {
+                layouts.insert(zone.layout)
+                XCTAssertFalse(zone.safeSpots.isEmpty, "stage \(stage): 안전 칸이 있어야 한다")
+                let exploding = zone.beats.reduce(into: Set<Cell>()) { $0.formUnion($1.cells) }
+                XCTAssertTrue(exploding.isDisjoint(with: zone.safeSpots), "안전 칸은 터지지 않는다")
+                XCTAssertTrue(exploding.isDisjoint(with: zone.walls), "벽은 터지지 않는다")
+                XCTAssertTrue(zone.safeSpots.isDisjoint(with: zone.walls))
+                for wall in zone.walls { XCTAssertFalse(course.isWalkable(wall)) }
+                for spot in zone.safeSpots { XCTAssertTrue(course.isSafeSpot(spot) && course.isWalkable(spot)) }
+                // 첫 줄과 끝 줄은 트여 있다.
+                XCTAssertFalse(zone.walls.contains { $0.row == zone.top || $0.row == zone.bottom })
+                XCTAssertLessThanOrEqual(zone.layout.unlockStage, stage)
+            }
+            // 출발점에서 골인 지점까지 걸어갈 수 있다.
+            XCTAssertFalse(course.path(from: course.start, to: Cell(Board.corridor, 0)).isEmpty, "stage \(stage)")
+        }
+        XCTAssertEqual(layouts, Set(ZoneLayout.allCases))
+        XCTAssertTrue(Course(stage: 1).zones.allSatisfy { $0.layout == .open })
+        // 새 생김새는 처음 나오는 스테이지의 마지막 방에서 보여 준다.
+        for layout in ZoneLayout.allCases where layout != .open {
+            XCTAssertEqual(Course(stage: layout.unlockStage).zones.last?.layout, layout)
+        }
+    }
+
+    func testTapWalksAroundWalls() {
+        // 벽이 있는 방에서 멀리 눌러도 벽을 밟지 않고 돌아간다.
+        for stage in [8, 14, 23, 40] {
+            let course = Course(stage: stage)
+            var game = Game(course: course)
+            let goal = Cell(Board.corridor, course.zones[0].top - 1)
+            game.go(to: goal)
+            XCTAssertEqual(game.target, goal)
+            XCTAssertEqual(game.route.last, goal)
+            var frames = 0
+            while game.isMoving, game.state == .playing, frames < 60 * 30 {
+                let lives = game.lives
+                game.step(dt: frame)
+                XCTAssertTrue(course.isWalkable(game.playerCell), "stage \(stage): 벽 안 \(game.playerCell)")
+                if game.lives != lives { game.go(to: goal) }
+                frames += 1
+            }
+            if game.state == .playing { XCTAssertEqual(game.playerCell, goal, "stage \(stage)") }
+        }
+        // 벽을 누르면 가장 가까운 바닥으로 간다.
+        let course = Course(stage: 3)
+        let wall = course.zones.last!.walls.first!
+        XCTAssertNotNil(course.nearestWalkable(to: wall))
+        XCTAssertTrue(course.isWalkable(course.nearestWalkable(to: wall)!))
+        XCTAssertEqual(course.path(from: course.start, to: course.start), [course.start])
+        XCTAssertTrue(course.path(from: course.start, to: wall).isEmpty)
+    }
+
     // MARK: - 길 찾기
 
     func testEveryZoneIsTraversable() {
