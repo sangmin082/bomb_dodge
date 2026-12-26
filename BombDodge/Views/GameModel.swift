@@ -31,6 +31,21 @@ final class GameModel {
         case playing, paused, cleared, failed
     }
 
+    /// 스테이지(번호) 또는 오늘의 피하기(날짜)
+    enum Mode: Equatable {
+        case stage(Int)
+        case daily(Int)
+
+        var course: Course {
+            switch self {
+            case .stage(let stage): return Course(stage: stage)
+            case .daily(let day): return Course(daily: day)
+            }
+        }
+    }
+
+    private(set) var mode: Mode
+
     private(set) var stage: Int
     private(set) var lives = Game.maxLives
     private(set) var phase = Phase.playing
@@ -52,14 +67,20 @@ final class GameModel {
     @ObservationIgnored private let ticker = FrameTicker()
     @ObservationIgnored private var lastFrame: CFTimeInterval?
 
-    init(stage: Int) {
-        self.stage = stage
-        game = Game(stage: stage)
+    init(mode: Mode) {
+        self.mode = mode
+        let course = mode.course
+        // 오늘의 피하기에서는 길의 수준이 배경(세계)을 정한다.
+        stage = course.stage
+        game = Game(course: course)
         pilot = LaunchOptions.autoPilot ? AutoPilot() : nil
         cameraLeft = cameraGoal
     }
 
-    var hasNextStage: Bool { stage < Course.stageCount }
+    var isDaily: Bool { if case .daily = mode { return true } else { return false } }
+    var hasNextStage: Bool { !isDaily && stage < Course.stageCount }
+    /// 실패한 판을 이어 할 수 있는지 (한 판에 한 번)
+    var canRevive: Bool { phase == .failed && !game.hasRevived }
 
     /// 주인공이 화면 왼쪽 1/3 지점에 오도록 한 카메라 위치 (갈 길이 오른쪽에 넓게 보인다)
     private var cameraGoal: Double {
@@ -101,17 +122,28 @@ final class GameModel {
         phase = .playing
     }
 
+    /// 광고를 보고 이어 한다.
+    func revive() {
+        guard game.revive() else { return }
+        lives = game.lives
+        lastFrame = nil
+        phase = .playing
+    }
+
     func restart() {
-        load(stage: stage)
+        load(mode)
     }
 
     func nextStage() {
-        load(stage: min(Course.stageCount, stage + 1))
+        guard hasNextStage else { return }
+        load(.stage(stage + 1))
     }
 
-    private func load(stage: Int) {
-        self.stage = stage
-        game = Game(stage: stage)
+    private func load(_ mode: Mode) {
+        self.mode = mode
+        let course = mode.course
+        stage = course.stage
+        game = Game(course: course)
         if pilot != nil { pilot = AutoPilot() }
         lives = Game.maxLives
         stars = 0
@@ -142,7 +174,10 @@ final class GameModel {
                 Haptics.tap()
             case .cleared(let earned):
                 stars = earned
-                StageProgress.record(stage: stage, stars: earned)
+                switch mode {
+                case .stage(let stage): StageProgress.record(stage: stage, stars: earned)
+                case .daily(let day): DailyChallenge.record(day: day, stars: earned)
+                }
                 phase = .cleared
                 Haptics.success()
             case .failed:

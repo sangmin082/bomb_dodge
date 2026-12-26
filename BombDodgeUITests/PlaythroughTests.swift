@@ -15,10 +15,12 @@ final class PlaythroughTests: XCTestCase {
 
     // MARK: - 도우미
 
-    private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:]) {
+    private func launch(language: String = "ko", autoPilot: Bool, cleared: [Int: Int] = [:], freeRevive: Bool = false) {
         let locale = language == "ko" ? "ko_KR" : "en_US"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
-                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO", "-uiTestReset", "YES"]
+                               "-uiTestAutoPilot", autoPilot ? "YES" : "NO", "-uiTestReset", "YES",
+                               "-uiTestDailyNumber", "20261226"]
+        if freeRevive { app.launchArguments += ["-uiTestFreeRevive", "YES"] }
         for (stage, stars) in cleared {
             app.launchArguments += ["-stage.stars.\(stage)", "\(stars)"]
         }
@@ -87,7 +89,7 @@ final class PlaythroughTests: XCTestCase {
 
     /// 폭발 구간에 서 있기만 하면 세 번 맞고 실패한다. 다시 하면 목숨이 돌아온다.
     func testStandingInBombsFails() {
-        launch(autoPilot: false)
+        launch(autoPilot: false, freeRevive: true)
         tap("play")
         XCTAssertTrue(element("board").waitForExistence(timeout: 5))
         sleep(1)
@@ -109,6 +111,19 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertEqual(element("lives").label, "목숨 0")
         shot("08-failed")
 
+        // 이어하기: 목숨 하나로 돌아오고, 다시 실패하면 이어하기는 더 없다.
+        tap("revive")
+        sleep(1)
+        XCTAssertEqual(element("lives").label, "목숨 1")
+        taps = 0
+        while !retry.exists, taps < 20 {
+            tapBoard(0.45, 0.5)
+            sleep(2)
+            taps += 1
+        }
+        XCTAssertTrue(retry.exists, "이어한 뒤 다시 실패하지 않았습니다")
+        XCTAssertFalse(element("revive").exists, "이어하기는 한 판에 한 번")
+
         retry.tap()
         sleep(1)
         XCTAssertEqual(element("lives").label, "목숨 3")
@@ -129,6 +144,27 @@ final class PlaythroughTests: XCTestCase {
         shot("10-stage34")
         XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 90), "자동 조종이 34스테이지를 깨지 못했습니다")
         XCTAssertEqual(element("earned-stars").label, "별 3")
+    }
+
+    /// 오늘의 피하기: 자동 조종으로 깨면 기록과 연속 일수가 남는다.
+    func testDailyDodge() {
+        launch(autoPilot: true)
+        XCTAssertTrue(element("daily").waitForExistence(timeout: 10))
+        XCTAssertEqual(element("daily").label, "오늘의 피하기, 별 0")
+        tap("daily")
+        XCTAssertTrue(element("stage").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("stage").label, "오늘의 피하기")
+        sleep(5)
+        shot("14-daily")
+        XCTAssertTrue(element("cleared-title").waitForExistence(timeout: 120), "자동 조종이 오늘의 피하기를 깨지 못했습니다")
+        XCTAssertEqual(element("streak").label, "연속 1일")
+        XCTAssertFalse(element("next").exists)
+        sleep(1)
+        shot("15-daily-cleared")
+        app.buttons["지도로"].tap()
+        XCTAssertTrue(element("play").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("daily").label, "오늘의 피하기, 별 3")
+        shot("16-map-daily-done")
     }
 
     /// 영어 화면
