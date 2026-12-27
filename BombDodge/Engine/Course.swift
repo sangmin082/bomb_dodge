@@ -113,11 +113,14 @@ struct Zone: Equatable {
 }
 
 /// 스테이지 하나의 길. 폭탄이 터지는 방(구간)들이 한 칸 너비의 좁은 통로로 이어진다.
-/// 통로(두 칸)는 안전지대이고, 맞으면 마지막으로 밟은 통로로 돌아간다. 출발점과 골인 지점도 통로다.
+/// 길은 통로에서 위·아래·왼쪽으로 꺾이기도 한다(`CourseMap`). 엔진은 길을 곧게 편 좌표로 굴러간다.
+/// 통로는 안전지대이고, 맞으면 마지막으로 밟은 통로로 돌아간다. 출발점과 골인 지점도 통로다.
 struct Course: Equatable {
     static let stageCount = 60
     static let stagesPerWorld = 10
     static let safeRows = 2
+    /// 길이 꺾이는 통로의 길이 (방끼리 겹치지 않게 길다)
+    static let turnRows = 6
 
     /// 스테이지 번호. 오늘의 피하기에서는 난이도와 배경을 정하는 수준(스테이지 번호에 해당)이다.
     let stage: Int
@@ -126,6 +129,10 @@ struct Course: Equatable {
     let rows: Int
     /// 출발점에서 가까운 구간부터
     let zones: [Zone]
+    /// 구간마다, 그 구간 앞 통로에서 길이 꺾이는 방향 (0: 곧게, 1: 시계 방향, -1: 반시계 방향)
+    let turns: [Int]
+    /// 지도 위에 펼친 모습
+    let map: CourseMap
 
     var world: Int { (stage - 1) / Course.stagesPerWorld }
     /// 세계의 마지막 스테이지: 끝에 길고 겹친 방이 나온다.
@@ -251,7 +258,14 @@ struct Course: Equatable {
         for index in candidates.prefix(wanted) { layered.insert(index) }
         if boss, level >= 20 { layered.insert(count - 1) }
 
-        let total = heights.reduce(0, +) + Course.safeRows * (count + 1)
+        // 길이 꺾이는 곳: 방의 내용과는 다른 난수로 정한다.
+        var turnRng = SeededRandom(seed: seed &* 31 &+ 977)
+        let plan = Course.planTurns(heights: heights, level: level, rng: &turnRng)
+        turns = plan.turns
+        map = plan.map
+        let gaps = plan.turns.map { $0 == 0 ? Course.safeRows : Course.turnRows }
+
+        let total = plan.map.rows
         rows = total
 
         var zones: [Zone] = []
@@ -271,9 +285,48 @@ struct Course: Equatable {
             }
             zones.append(Course.makeZone(pattern, overlay: overlay, layout: layout, top: top, height: height,
                                          ease: ease, rng: &rng))
-            bottom = top - Course.safeRows - 1
+            if index + 1 < count { bottom = top - gaps[index + 1] - 1 }
         }
         self.zones = zones
+    }
+
+    /// 통로마다 길을 꺾을지 정하고 지도에 펼쳐 본다. 길이 저 자신과 겹치면 다시 뽑는다.
+    /// 1스테이지는 곧은 길이고, 그 뒤로는 적어도 한 번은 꺾인다.
+    private static func planTurns(heights: [Int], level: Int, rng: inout SeededRandom) -> (turns: [Int], map: CourseMap) {
+        let count = heights.count
+        func layout(_ turns: [Int], _ early: [Bool]) -> CourseMap {
+            let gaps = turns.map { $0 == 0 ? safeRows : turnRows }
+            let total = heights.reduce(0, +) + gaps.reduce(0, +) + safeRows
+            var rooms: [ClosedRange<Int>] = []
+            var pivots: [Int: Int] = [:]
+            var bottom = total - safeRows - 1
+            for index in 0..<count {
+                let top = bottom - heights[index] + 1
+                rooms.append(top...bottom)
+                if index + 1 < count {
+                    // 꺾이는 자리: 방을 나와 두 칸 뒤이거나, 다음 방 두 칸 앞
+                    if turns[index + 1] != 0 { pivots[top - (early[index + 1] ? 2 : turnRows - 1)] = turns[index + 1] }
+                    bottom = top - gaps[index + 1] - 1
+                }
+            }
+            return CourseMap(rows: total, rooms: rooms, pivots: pivots)
+        }
+        let straight = Array(repeating: 0, count: count)
+        let noEarly = Array(repeating: true, count: count)
+        guard level >= 2, count >= 2 else { return (straight, layout(straight, noEarly)) }
+        for _ in 0..<40 {
+            var turns = straight
+            var early = noEarly
+            for index in 1..<count {
+                // 넷에 셋은 꺾는다.
+                if rng.int(4) != 0 { turns[index] = rng.bool() ? 1 : -1 }
+                early[index] = rng.bool()
+            }
+            guard turns.contains(where: { $0 != 0 }) else { continue }
+            let map = layout(turns, early)
+            if map.isValid { return (turns, map) }
+        }
+        return (straight, layout(straight, noEarly))
     }
 
     /// 지나갈 길이 있는지(`Solver`) 확인하고, 없으면 주기를 늘려 다시 만든다.

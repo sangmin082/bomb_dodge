@@ -24,7 +24,7 @@ private final class FrameTicker: NSObject {
 }
 
 /// 스테이지 한 판을 굴리는 모델. 엔진(`Game`)을 프레임마다 진행시키고, 화면에 보일 값만 관찰 대상으로 내놓는다.
-/// 판 그림은 `game`과 `cameraLeft`를 프레임마다 직접 읽어 그리므로 관찰하지 않는다.
+/// 판 그림은 `game`과 `camera`를 프레임마다 직접 읽어 그리므로 관찰하지 않는다.
 @Observable
 final class GameModel {
     enum Phase {
@@ -57,12 +57,8 @@ final class GameModel {
     private(set) var hasMoved = false
 
     @ObservationIgnored private(set) var game: Game
-    /// 화면 왼쪽 끝에 보이는 자리. 출발점 쪽 끝이 0이고 오른쪽(골인 지점)으로 갈수록 커진다 (칸 단위, 소수점 포함).
-    @ObservationIgnored private(set) var cameraLeft: Double = 0
-    /// 화면 가로에 들어오는 칸 수 — 판을 그리는 쪽에서 알려 준다.
-    @ObservationIgnored var visibleSpan: Double = 7.5 {
-        didSet { if abs(visibleSpan - oldValue) > 0.01 { cameraLeft = cameraGoal } }
-    }
+    /// 화면 한가운데에 보이는 지도 위의 점 (칸 단위, 소수점 포함)
+    @ObservationIgnored private(set) var camera = Vec.zero
     @ObservationIgnored private var pilot: AutoPilot?
     @ObservationIgnored private let ticker = FrameTicker()
     @ObservationIgnored private var lastFrame: CFTimeInterval?
@@ -74,7 +70,7 @@ final class GameModel {
         stage = course.stage
         game = Game(course: course)
         pilot = LaunchOptions.autoPilot ? AutoPilot() : nil
-        cameraLeft = cameraGoal
+        camera = cameraGoal
     }
 
     var isDaily: Bool { if case .daily = mode { return true } else { return false } }
@@ -82,14 +78,15 @@ final class GameModel {
     /// 실패한 판을 이어 할 수 있는지 (한 판에 한 번)
     var canRevive: Bool { phase == .failed && !game.hasRevived }
 
-    /// 주인공이 화면 왼쪽 1/3 지점에 오도록 한 카메라 위치 (갈 길이 오른쪽에 넓게 보인다)
-    private var cameraGoal: Double {
-        let length = Double(game.course.rows)
-        // 길이 화면보다 짧으면 가운데에 둔다.
-        guard length > visibleSpan else { return (length - visibleSpan) / 2 }
-        let along = length - game.position.y
-        return min(length - visibleSpan, max(0, along - visibleSpan * 0.36))
+    /// 카메라가 가려는 곳: 주인공보다 가는 방향으로 조금 앞 (갈 길이 더 넓게 보인다)
+    private var cameraGoal: Vec {
+        let map = game.course.map
+        let spot = map.point(game.position)
+        let heading = map.heading(atRow: game.playerCell.row)
+        return Vec(x: spot.x + Double(heading.dx) * GameModel.lookAhead, y: spot.y + Double(heading.dy) * GameModel.lookAhead)
     }
+
+    private static let lookAhead = 1.6
 
     // MARK: - 조작
 
@@ -149,7 +146,7 @@ final class GameModel {
         stars = 0
         hasMoved = false
         lastFrame = nil
-        cameraLeft = cameraGoal
+        camera = cameraGoal
         phase = .playing
     }
 
@@ -160,7 +157,11 @@ final class GameModel {
         let dt = min(0.05, max(0, timestamp - last))
         if pilot != nil { game.go(to: pilot!.target(for: game)) }
         handle(game.step(dt: dt))
-        cameraLeft += (cameraGoal - cameraLeft) * min(1, dt * 7)
+        // 모퉁이를 돌 때 화면이 휙 돌지 않게 부드럽게 따라간다.
+        let goal = cameraGoal
+        let ease = min(1, dt * 5)
+        camera.x += (goal.x - camera.x) * ease
+        camera.y += (goal.y - camera.y) * ease
     }
 
     private func handle(_ events: [GameEvent]) {

@@ -25,9 +25,10 @@ final class EngineTests: XCTestCase {
             XCTAssertTrue(course.isGoal(row: 1) && !course.isGoal(row: 2))
 
             var below = course.rows
-            for zone in course.zones {
-                // 구간 사이마다 안전지대 두 줄
-                XCTAssertEqual(below - zone.bottom - 1, Course.safeRows, "stage \(stage)")
+            for (index, zone) in course.zones.enumerated() {
+                // 구간 사이마다 안전지대: 곧은 통로는 두 줄, 꺾이는 통로는 여섯 줄
+                let gap = course.turns[index] == 0 ? Course.safeRows : Course.turnRows
+                XCTAssertEqual(below - zone.bottom - 1, gap, "stage \(stage)")
                 XCTAssertGreaterThanOrEqual(zone.height, 4)
                 below = zone.top
                 for beat in zone.beats {
@@ -124,6 +125,69 @@ final class EngineTests: XCTestCase {
         }
         XCTAssertNotEqual(Course(daily: 20261226), Course(daily: 20261227))
         XCTAssertGreaterThan(patterns.count, 4)
+    }
+
+    func testCourseBendsOnTheMap() {
+        var headings = Set<Heading>()
+        var courses = (1...Course.stageCount).map { Course(stage: $0) }
+        courses += (0..<40).map { Course(daily: 20_261_201 + $0) }
+        for course in courses {
+            let map = course.map
+            let name = "stage \(course.stage) daily \(course.daily ?? 0)"
+            XCTAssertTrue(map.isValid, "\(name): 길이 저 자신과 겹친다")
+            XCTAssertEqual(map.rows, course.rows)
+            XCTAssertEqual(map.spot(of: course.start), Spot(x: 0, y: 0))
+            XCTAssertEqual(map.heading(atRow: course.rows - 1), .right, "출발은 오른쪽으로")
+            XCTAssertEqual(course.turns.count, course.zones.count)
+            XCTAssertEqual(course.turns.first, 0)
+            XCTAssertEqual(map.pivots.count, course.turns.filter { $0 != 0 }.count)
+
+            // 칸마다 지도 위의 자리가 하나씩이고, 길 위에서 이웃이면 지도에서도 이웃이다.
+            var seen = Set<Spot>()
+            for row in 0..<course.rows {
+                headings.insert(map.heading(atRow: row))
+                for col in 0..<Board.cols where course.isWalkable(Cell(col, row)) {
+                    let cell = Cell(col, row)
+                    let spot = map.spot(of: cell)
+                    XCTAssertTrue(seen.insert(spot).inserted, "\(name): \(cell)")
+                    XCTAssertEqual(map.cells[spot], cell)
+                    XCTAssertEqual(map.cell(nearX: Double(spot.x) + 0.5, y: Double(spot.y) + 0.5), cell)
+                    let center = map.point(Vec.center(of: cell))
+                    XCTAssertEqual(center.x, Double(spot.x) + 0.5, accuracy: 1e-9)
+                    XCTAssertEqual(center.y, Double(spot.y) + 0.5, accuracy: 1e-9)
+                    for next in [Cell(col + 1, row), Cell(col, row - 1)] where course.isWalkable(next) {
+                        let other = map.spot(of: next)
+                        XCTAssertEqual(abs(other.x - spot.x) + abs(other.y - spot.y), 1, "\(name): \(cell) → \(next)")
+                    }
+                }
+            }
+            // 꺾이는 자리는 방에서 두 칸 떨어진 통로다.
+            for pivot in map.pivots.keys {
+                for row in (pivot - 1)...(pivot + 1) { XCTAssertTrue(course.isSafe(row: row), name) }
+            }
+            // 통로를 따라 걸으면 지도 위에서도 끊기지 않는다 (모퉁이에서 튀지 않는다).
+            var last = map.point(Vec(x: 3.72, y: Double(course.rows) - 0.5))
+            var y = Double(course.rows) - 0.5
+            while y > 0.5 {
+                y -= 0.05
+                guard course.isSafe(row: Int(y)) else { last = map.point(Vec(x: 3.72, y: y)); continue }
+                let point = map.point(Vec(x: 3.72, y: y))
+                XCTAssertLessThan(abs(point.x - last.x) + abs(point.y - last.y), 0.2, "\(name) y=\(y)")
+                last = point
+            }
+            if course.daily == nil {
+                XCTAssertEqual(course.turns.contains { $0 != 0 }, course.stage >= 2, name)
+            }
+        }
+        // 오른쪽뿐 아니라 위·아래·왼쪽으로도 간다.
+        XCTAssertEqual(headings, [.right, .left, .up, .down])
+        // 오른쪽으로 가는 길에서 길 위의 "앞"은 지도의 오른쪽, 위로 꺾은 뒤에는 지도의 위쪽이다.
+        let map = CourseMap(rows: 12, rooms: [2...4], pivots: [8: -1])
+        XCTAssertEqual(map.heading(atRow: 11), .right)
+        XCTAssertEqual(map.heading(atRow: 7), .up)
+        XCTAssertEqual(map.spot(of: Cell(3, 7)), Spot(x: 3, y: -1))
+        XCTAssertEqual(map.direction(Vec(x: 0, y: -1), atRow: 3), Vec(x: 0, y: -1))
+        XCTAssertEqual(map.spot(of: Cell(0, 3)), Spot(x: 0, y: -5), "위로 갈 때 col 0은 왼쪽")
     }
 
     func testRoomsHaveShapesAndSafeSpots() {
