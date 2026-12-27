@@ -45,7 +45,7 @@
 길은 오른쪽으로만 가지 않습니다. 통로에서 위로, 아래로, 때로는 왼쪽으로 꺾입니다. 방과 방 사이의 좁은 통로는 안전지대이고, 맞으면 마지막으로 지난 통로에서 다시 시작합니다.
 
 ■ 60개 스테이지, 여섯 세계
-풀밭에서 출발해 사막, 눈밭, 용암 동굴을 지나 끝까지. 줄지어 터지는 폭탄, 물결처럼 번지는 폭탄, 길을 따라 흘러오는 폭탄. 새 패턴과 새 방이 하나씩 등장하고, 뒤로 갈수록 두 패턴이 한 방에서 겹칩니다. 열 번째 스테이지마다 길고 어려운 방이 기다립니다.
+풀밭에서 출발해 사막, 설원, 용암 동굴, 밤의 도시를 지나 우주 정거장까지. 줄지어 터지는 폭탄, 물결처럼 번지는 폭탄, 길을 따라 흘러오는 폭탄. 새 패턴과 새 방이 하나씩 등장하고, 뒤로 갈수록 두 패턴이 한 방에서 겹칩니다. 열 번째 스테이지마다 길고 어려운 방이 기다립니다.
 
 ■ 오늘의 피하기
 날마다 모두에게 같은 어려운 길이 하나 나옵니다. 별 세 개로 깨고 연속 기록을 이어 가세요.
@@ -98,7 +98,7 @@ Walls shape every room: forked paths, three lanes, winding trails, rooms full of
 The path doesn't just go right. It turns up, down and sometimes left at the corridors. The narrow corridors between rooms are safe, and if you get hit you restart from the last corridor you passed.
 
 ■ 60 stages, six worlds
-Start in the meadow and travel through desert, snow and a lava cave. Bombs that go off in rows, spread like waves, or flow along the path toward you. New patterns and room shapes appear one at a time, and later two patterns overlap in a single room. Every tenth stage ends with a long, tough room.
+Start in the meadow and travel through desert, snowfield, lava cave and night city, all the way to a space station. Bombs that go off in rows, spread like waves, or flow along the path toward you. New patterns and room shapes appear one at a time, and later two patterns overlap in a single room. Every tenth stage ends with a long, tough room.
 
 ■ Daily Dodge
 One hard path a day, the same for everyone. Clear it with three stars and keep your streak going.
