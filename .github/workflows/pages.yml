@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 concurrency:
   group: pages
@@ -36,3 +37,15 @@ jobs:
           git add -A
           git commit -q -m "지원·개인정보 페이지 (main ${GITHUB_SHA::7}의 docs/에서 복사)"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+
+      # 저장소의 Pages가 꺼져 있으면 gh-pages 브랜치로 켜 본다. 권한이 없으면 Settings › Pages에서 직접 켜야 한다.
+      - name: Enable Pages if needed
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --jq '.html_url'; then
+            echo "Pages가 이미 켜져 있습니다"
+          else
+            gh api -X POST "repos/${{ github.repository }}/pages" -f 'source[branch]=gh-pages' -f 'source[path]=/' --jq '.html_url'
+          fi

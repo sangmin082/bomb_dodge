@@ -6,7 +6,7 @@
   1. 앱 버전: 없으면 만들고, 설명·키워드·프로모션 텍스트·URL(docs/APP_STORE.md), 저작권, 빌드 연결
   2. 앱 정보: 부제, 개인정보 처리방침 URL, 카테고리, 콘텐츠 권한, 연령 등급
   3. 가격(무료)과 판매 국가(전체) — 정해져 있지 않을 때만
-  4. 앱 심사 정보: 메모. 연락처와 저작권은 같은 계정의 다른 앱에서 복사한다
+  4. 앱 심사 정보: 메모. 연락처는 같은 계정의 다른 앱에서 복사한다. 저작권은 COPYRIGHT
   5. 영어(en-US) 현지화: 이름·부제·설명·키워드
 --mode screenshots  --shots-dir 아래 ko, en 폴더의 png로 스크린샷을 바꾼다
 --mode submit       심사에 제출한다
@@ -35,6 +35,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 EN_NAME_FALLBACKS = ["Bomb Dodge: Puzzle Path", "Bomb Dodge - Beat the Blast", "Bomb Dodge Hard Hat"]
 SCREENSHOT_TYPE = "APP_IPHONE_67"
+COPYRIGHT = "2026 Lipsy Studio"
 URLS = {
     "supportUrl": "https://sangmin082.github.io/bomb_dodge/",
     "marketingUrl": "https://sangmin082.github.io/bomb_dodge/",
@@ -469,20 +470,13 @@ def other_apps(app_id):
 
 
 def ensure_copyright(app_id, version_id):
-    """저작권 표시가 비어 있으면 같은 계정의 다른 앱에서 가져온다 (연도만 올해로)."""
     version = call("GET", f"/v1/appStoreVersions/{version_id}")["data"]
-    if version["attributes"].get("copyright"):
-        return "있음"
-    for other in other_apps(app_id):
-        for v in sorted(versions_of(other["id"]), key=lambda v: v["attributes"].get("createdDate") or "", reverse=True):
-            value = v["attributes"].get("copyright")
-            if value:
-                value = re.sub(r"\b20\d\d\b", time.strftime("%Y"), value, count=1)
-                call("PATCH", f"/v1/appStoreVersions/{version_id}", body={"data": {
-                    "type": "appStoreVersions", "id": version_id, "attributes": {"copyright": value},
-                }})
-                return "다른 앱에서 복사"
-    raise ApiError("다른 앱에도 저작권 표시가 없습니다. App Store Connect에서 직접 적어 주세요")
+    if version["attributes"].get("copyright") == COPYRIGHT:
+        return f"그대로 ({COPYRIGHT})"
+    call("PATCH", f"/v1/appStoreVersions/{version_id}", body={"data": {
+        "type": "appStoreVersions", "id": version_id, "attributes": {"copyright": COPYRIGHT},
+    }})
+    return COPYRIGHT
 
 
 def ensure_korean_info(app_id, texts):

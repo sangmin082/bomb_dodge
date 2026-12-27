@@ -10,6 +10,7 @@
 | 번들 ID | com.poktanpihagi.game |
 | 버전 | 1.0.0 |
 | 가격 | 무료 (광고 포함) |
+| 저작권 | 2026 Lipsy Studio |
 | 카테고리 | 게임 › 액션, 퍼즐 |
 | 기기 | iPhone (세로) |
 | 지원 URL | https://sangmin082.github.io/bomb_dodge/ |
