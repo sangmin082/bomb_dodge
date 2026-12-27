@@ -41,6 +41,7 @@
 
 1. **TestFlight** 워크플로로 빌드를 올린다.
 2. **Store screenshots** 워크플로에 버전(`1.0.0`)을 적어 돌린다 → 스크린샷이 올라간다.
+   - 이미 찍어 둔 것이 있으면 **App Store Connect** 워크플로를 `screenshots`로, 그 실행 번호를 적어 돌려도 된다 (맥 러너를 기다리지 않는다).
 3. **App Store Connect** 워크플로를 `apply`로 돌린다 → 문구, 가격(무료), 카테고리, 연령 등급, 심사 메모, 빌드 연결.
 4. App Store Connect에서 **앱 개인정보 보호**에 답한다 (API가 없어 사람이 해야 함. 답은 docs/APP_STORE.md).
 5. **App Store Connect** 워크플로를 `submit`으로 돌리거나, App Store Connect에서 심사에 제출한다.
