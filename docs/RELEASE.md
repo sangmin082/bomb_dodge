@@ -6,6 +6,8 @@
 |---|---|---|
 | `iOS` | main·claude/** 푸시와 PR | 엔진 테스트, 서명 없는 앱 빌드 (시크릿 필요 없음) |
 | `TestFlight` | Actions 탭에서 Run workflow, 또는 `v*` 태그 푸시 | 번들 ID 등록, 빌드 번호 결정, match 서명, 빌드, 업로드 |
+| `App Store Connect` | Actions 탭에서 Run workflow (inspect / apply / submit) | 버전, 메타데이터(docs/APP_STORE.md), 가격, 연령 등급, 빌드 연결, 심사 제출 |
+| `Store screenshots` | Actions 탭에서 Run workflow | 6.9형 스토어 스크린샷(한국어·영어)을 찍고, 버전을 적으면 App Store Connect에 올린다 |
 
 서명은 다른 앱들과 같은 **fastlane match** 저장소(`sangmin082/ios-certificates`)를 씁니다.
 - 기존 배포 인증서를 재사용합니다.
@@ -34,3 +36,11 @@
 4. TestFlight 앱에서 설치합니다.
 
 빌드 번호는 TestFlight에 있는 가장 큰 번호 + 1로 자동으로 정해집니다.
+
+## 출시 (App Store)
+
+1. **TestFlight** 워크플로로 빌드를 올린다.
+2. **Store screenshots** 워크플로에 버전(`1.0.0`)을 적어 돌린다 → 스크린샷이 올라간다.
+3. **App Store Connect** 워크플로를 `apply`로 돌린다 → 문구, 가격(무료), 카테고리, 연령 등급, 심사 메모, 빌드 연결.
+4. App Store Connect에서 **앱 개인정보 보호**에 답한다 (API가 없어 사람이 해야 함. 답은 docs/APP_STORE.md).
+5. **App Store Connect** 워크플로를 `submit`으로 돌리거나, App Store Connect에서 심사에 제출한다.

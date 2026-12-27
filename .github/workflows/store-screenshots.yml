@@ -1,0 +1,89 @@
+name: Store screenshots
+
+# App Store 제출용 6.9" 스크린샷(1320×2868)을 만들어 아티팩트로 올린다.
+on:
+  workflow_dispatch:
+    inputs:
+      upload_version:
+        description: "적으면 그 앱 버전(예: 1.0.0)의 한국어·영어 스크린샷을 새것으로 바꾼다. 비우면 만들기만"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "BombDodgeUITests/StoreScreenshots.swift"
+      - ".github/workflows/store-screenshots.yml"
+
+jobs:
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick 6.9-inch simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [d for runtime, ds in sorted(devices.items()) if "iOS" in runtime for d in ds
+                    if d["name"].startswith("iPhone") and "Pro Max" in d["name"]]
+          print(phones[-1]["udid"])
+          print(phones[-1]["name"], file=sys.stderr)
+          ')
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+
+      - name: Take screenshots
+        run: |
+          set -o pipefail
+          for lang in ko en; do
+            TEST_RUNNER_STORE_LANG=$lang xcodebuild test \
+              -project BombDodge.xcodeproj \
+              -scheme BombDodge \
+              -destination "id=$SIM_UDID" \
+              -only-testing:BombDodgeUITests/StoreScreenshots \
+              -resultBundlePath "$RUNNER_TEMP/store-$lang.xcresult" \
+              | grep -E "Test Case|error:|failed|passed|\*\*"
+          done
+
+      - name: Export
+        if: always()
+        run: |
+          for lang in ko en; do
+            mkdir -p "raw-$lang" "screenshots/$lang"
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store-$lang.xcresult" --output-path "raw-$lang" || true
+            LANG_DIR=$lang python3 - <<'PY'
+          import json, os, shutil
+          lang = os.environ["LANG_DIR"]
+          for test in json.load(open(f"raw-{lang}/manifest.json")):
+              for a in test["attachments"]:
+                  name = a["suggestedHumanReadableName"].split("_")[0]
+                  shutil.copy(f"raw-{lang}/{a['exportedFileName']}", f"screenshots/{lang}/{name}.png")
+          PY
+          done
+          sips -g pixelWidth -g pixelHeight screenshots/*/*.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-screenshots
+          path: screenshots
+
+      - name: Upload to App Store Connect
+        if: ${{ inputs.upload_version != '' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ inputs.upload_version }}
+        run: |
+          key_path="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key_path"
+          export ASC_KEY_PATH="$key_path"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          bundle_id=$(sed -n 's/^app_identifier("\(.*\)")$/\1/p' fastlane/Appfile)
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/asc_release.py \
+            --bundle-id "$bundle_id" --version "$VERSION" --mode screenshots --shots-dir screenshots
