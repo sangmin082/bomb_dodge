@@ -45,9 +45,10 @@ CATEGORIES = {"primaryCategory": "GAMES", "primarySubcategoryOne": "GAMES_ACTION
 AGE_RATING = {"violenceCartoonOrFantasy": "INFREQUENT_OR_MILD", "advertising": True}
 AGE_RATING_BOOLEANS = {"gambling", "unrestrictedWebAccess", "lootBox", "advertising", "ageAssurance",
                        "healthOrWellnessTopics", "messagingAndChat", "parentalControls", "userGeneratedContent",
-                       "socialNetworking", "seventeenPlus"}
+                       "socialNetworking", "seventeenPlus", "datingAndRelationships", "sharedLocation",
+                       "socialMedia", "socialMediaAgeRestricted"}
 AGE_RATING_SKIP = {"kidsAgeBand", "koreaAgeRatingOverride", "ageRatingOverride", "ageRatingOverrideV2",
-                   "developerAgeRatingInfoUrl"}
+                   "developerAgeRatingInfoUrl", "gracRatingClassificationNumber"}
 
 EDITABLE_VERSION_STATES = {
     "PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY",
@@ -418,6 +419,13 @@ def ensure_version(app_id, version_string):
     if version:
         return version["id"], f"있음 ({version_state(version)})"
     editable = [v for v in versions if version_state(v) in EDITABLE_VERSION_STATES]
+    if len(versions) == 1 and editable:
+        # 앱을 만들 때 생긴 첫 버전(1.0)의 번호를 빌드의 버전과 맞춘다
+        old = editable[0]["attributes"]["versionString"]
+        call("PATCH", f"/v1/appStoreVersions/{editable[0]['id']}", body={"data": {
+            "type": "appStoreVersions", "id": editable[0]["id"], "attributes": {"versionString": version_string},
+        }})
+        return editable[0]["id"], f"첫 버전 번호를 {old} → {version_string}으로 고침"
     if editable:
         other = editable[0]["attributes"]["versionString"]
         raise ApiError(f"편집 중인 다른 버전({other})이 있어 {version_string}을 만들지 않았습니다")
@@ -589,18 +597,39 @@ def ensure_age_rating(app_id):
     if not decl:
         raise ApiError("연령 등급 설문을 찾지 못했습니다")
     attrs = decl["attributes"]
+    def patch(values):
+        call("PATCH", f"/v1/ageRatingDeclarations/{decl['id']}", body={"data": {
+            "type": "ageRatingDeclarations", "id": decl["id"], "attributes": values,
+        }})
+
     want = {}
     for key, value in attrs.items():
         if key in AGE_RATING_SKIP:
             continue
         target = AGE_RATING.get(key, False if key in AGE_RATING_BOOLEANS or isinstance(value, bool) else "NONE")
-        if value != target:
+        if value != target and not (value is not None and key not in AGE_RATING):
             want[key] = target
     if not want:
         return "그대로"
-    call("PATCH", f"/v1/ageRatingDeclarations/{decl['id']}", body={"data": {
-        "type": "ageRatingDeclarations", "id": decl["id"], "attributes": want,
-    }})
+    try:
+        patch(want)
+        return f"{len(want)}개 항목 답함 (만화 폭력 약함, 광고 예, 나머지 없음)"
+    except ApiError:
+        pass
+    # 한꺼번에 안 되면 하나씩: 예/아니요 항목인지 정도 항목인지 모르는 것은 둘 다 해 본다
+    failed = []
+    for key, target in want.items():
+        other = "NONE" if target is False else False
+        for value in [target] if key in AGE_RATING else [target, other]:
+            try:
+                patch({key: value})
+                break
+            except ApiError:
+                continue
+        else:
+            failed.append(key)
+    if failed:
+        raise ApiError("답하지 못한 항목: " + ", ".join(failed))
     return f"{len(want)}개 항목 답함 (만화 폭력 약함, 광고 예, 나머지 없음)"
 
 

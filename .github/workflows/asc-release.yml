@@ -7,19 +7,27 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "inspect(조회만), apply(만들고 고치기), submit(앱 버전 심사 제출)"
+        description: "inspect(조회만), apply(만들고 고치기), screenshots(찍어 둔 스크린샷 올리기), submit(앱 버전 심사 제출)"
         required: true
         default: inspect
         type: choice
-        options: [inspect, apply, submit]
+        options: [inspect, apply, screenshots, submit]
       version:
         description: "앱 버전"
         required: true
         default: "1.0.0"
+      shots_run_id:
+        description: "screenshots일 때: 스크린샷을 찍은 Store screenshots 실행 번호(주소의 runs/ 뒤 숫자)"
+        required: false
+        default: ""
 
 concurrency:
   group: asc
   cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   asc:
@@ -43,6 +51,15 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
 
+      - name: Download screenshots
+        if: ${{ inputs.mode == 'screenshots' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: store-screenshots
+          path: screenshots
+          run-id: ${{ inputs.shots_run_id }}
+          github-token: ${{ github.token }}
+
       - name: Run
         env:
           MODE: ${{ inputs.mode }}
@@ -50,4 +67,4 @@ jobs:
         run: |
           bundle_id=$(sed -n 's/^app_identifier("\(.*\)")$/\1/p' fastlane/Appfile)
           "$RUNNER_TEMP/venv/bin/python" -u scripts/asc_release.py \
-            --bundle-id "$bundle_id" --version "$VERSION" --mode "$MODE"
+            --bundle-id "$bundle_id" --version "$VERSION" --mode "$MODE" --shots-dir screenshots
