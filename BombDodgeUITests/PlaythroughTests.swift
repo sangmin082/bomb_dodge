@@ -49,6 +49,14 @@ final class PlaythroughTests: XCTestCase {
         element("board").coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
     }
 
+    /// 주인공의 바로 앞 칸을 세 번 누른다 (출발 통로에서라면 첫 방의 둘째 줄까지 간다).
+    private func stepIntoBombs() {
+        for _ in 0..<3 {
+            tapBoard(0.42, 0.5)
+            usleep(400_000)
+        }
+    }
+
     // MARK: - 테스트
 
     /// 지도 → 규칙 → 1스테이지를 자동 조종으로 깸(별 3개) → 다음 스테이지 → 일시정지 → 지도(기록 반영)
@@ -98,13 +106,11 @@ final class PlaythroughTests: XCTestCase {
         let retry = element("retry")
         var taps = 0
         while !retry.exists, taps < 40 {
-            // 출발점 오른쪽 첫 방 안을 누르고 기다린다 (맞으면 통로로 돌아오므로 다시 누른다).
-            tapBoard(0.45, 0.5)
-            if taps == 0 {
-                usleep(700_000)
-                shot("07-walking")
-            }
-            sleep(2)
+            // 화면은 주인공을 따라간다. 바로 앞 칸을 세 번 눌러 첫 방 안으로 들어가 기다린다
+            // (맞으면 통로로 돌아오므로 다시 들어간다).
+            stepIntoBombs()
+            if taps == 0 { shot("07-walking") }
+            sleep(4)
             taps += 1
         }
         XCTAssertTrue(retry.exists, "폭발 구간에 서 있는데 실패하지 않았습니다")
@@ -117,8 +123,8 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertEqual(element("lives").label, "목숨 1")
         taps = 0
         while !retry.exists, taps < 20 {
-            tapBoard(0.45, 0.5)
-            sleep(2)
+            stepIntoBombs()
+            sleep(4)
             taps += 1
         }
         XCTAssertTrue(retry.exists, "이어한 뒤 다시 실패하지 않았습니다")

@@ -1,46 +1,54 @@
 import SwiftUI
 
-/// 화면에 눕혀 그린 길의 치수. 출발점이 왼쪽, 골인 지점이 오른쪽이고 방의 너비(7칸)가 세로로 놓인다.
+/// 지도(`CourseMap`)를 화면에 놓는 치수. 카메라가 보는 지도 위의 점이 화면 한가운데에 온다.
 private struct BoardLayout {
-    /// 가로에 보이는 칸 수
+    /// 가로에 보이는 칸 수 (방의 너비 7칸이 다 들어온다)
     static let span = 7.5
 
     let size: CGSize
-    let rows: Int
-    let cameraLeft: Double
+    let map: CourseMap
+    let camera: Vec
 
     var side: CGFloat { min(size.width / CGFloat(BoardLayout.span), size.height / CGFloat(Board.cols + 1)) }
-    var visibleSpan: Double { Double(size.width / side) }
-    /// 길의 윗변 (세로 가운데에 둔다)
-    var top: CGFloat { (size.height - side * CGFloat(Board.cols)) / 2 }
 
-    func origin(_ cell: Cell) -> CGPoint {
-        CGPoint(x: CGFloat(Double(rows - 1 - cell.row) - cameraLeft) * side, y: top + CGFloat(cell.col) * side)
+    /// 지도 위의 연속 좌표 → 화면의 점
+    func screen(_ point: Vec) -> CGPoint {
+        CGPoint(x: size.width / 2 + CGFloat(point.x - camera.x) * side,
+                y: size.height / 2 + CGFloat(point.y - camera.y) * side)
     }
+
+    func origin(_ spot: Spot) -> CGPoint { screen(Vec(x: Double(spot.x), y: Double(spot.y))) }
+    func origin(_ cell: Cell) -> CGPoint { origin(map.spot(of: cell)) }
 
     func center(_ cell: Cell) -> CGPoint {
         let o = origin(cell)
         return CGPoint(x: o.x + side / 2, y: o.y + side / 2)
     }
 
-    func point(_ position: Vec) -> CGPoint {
-        CGPoint(x: CGFloat(Double(rows) - position.y - cameraLeft) * side, y: top + CGFloat(position.x) * side)
+    func point(_ position: Vec) -> CGPoint { screen(map.point(position)) }
+
+    /// 화면의 점 아래에 있는 칸 (길 밖이면 가장 가까운 칸)
+    func cell(at point: CGPoint) -> Cell? {
+        map.cell(nearX: camera.x + Double((point.x - size.width / 2) / side),
+                 y: camera.y + Double((point.y - size.height / 2) / side))
     }
 
-    /// 화면의 점 아래에 있는 칸 (길 밖일 수 있다)
-    func cell(at point: CGPoint) -> Cell {
-        let along = Int((cameraLeft + Double(point.x / side)).rounded(.down))
-        return Cell(Int(((point.y - top) / side).rounded(.down)), rows - 1 - along)
+    /// 화면에 걸친 지도 칸의 범위
+    var visible: (x: ClosedRange<Int>, y: ClosedRange<Int>) {
+        let halfWidth = Double(size.width / side) / 2
+        let halfHeight = Double(size.height / side) / 2
+        return (Int((camera.x - halfWidth).rounded(.down)) - 1...Int((camera.x + halfWidth).rounded(.up)) + 1,
+                Int((camera.y - halfHeight).rounded(.down)) - 1...Int((camera.y + halfHeight).rounded(.up)) + 1)
     }
 }
 
-/// 게임판. 길의 일부를 가로로 보여 주고, 프레임마다 엔진 상태를 읽어 Canvas에 그린다.
+/// 게임판. 주인공 둘레의 지도를 보여 주고, 프레임마다 엔진 상태를 읽어 Canvas에 그린다.
 /// 칸을 누르거나 누른 채 끌면 그 칸으로 걸어간다.
 struct BoardView: View {
     let model: GameModel
 
     private func layout(_ size: CGSize) -> BoardLayout {
-        BoardLayout(size: size, rows: model.game.course.rows, cameraLeft: model.cameraLeft)
+        BoardLayout(size: size, map: model.game.course.map, camera: model.camera)
     }
 
     var body: some View {
@@ -49,16 +57,14 @@ struct BoardView: View {
                 Canvas { context, size in
                     // timeline.date를 읽어야 프레임마다 다시 그린다.
                     _ = timeline.date
-                    let layout = layout(size)
-                    model.visibleSpan = layout.visibleSpan
-                    BoardPainter(game: model.game, layout: layout).draw(in: &context)
+                    BoardPainter(game: model.game, layout: layout(size)).draw(in: &context)
                 }
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        model.go(to: layout(proxy.size).cell(at: value.location))
+                        if let cell = layout(proxy.size).cell(at: value.location) { model.go(to: cell) }
                     }
             )
         }
@@ -79,8 +85,8 @@ private struct BoardPainter {
     private func center(_ cell: Cell) -> CGPoint { layout.center(cell) }
 
     private func isVisible(_ cell: Cell) -> Bool {
-        let x = origin(cell).x
-        return x > -side * 1.5 && x < size.width + side * 0.5
+        let o = origin(cell)
+        return o.x > -side * 1.5 && o.x < size.width + side * 0.5 && o.y > -side * 1.5 && o.y < size.height + side * 0.5
     }
 
     private func square(at center: CGPoint, _ length: CGFloat) -> CGRect {
@@ -91,18 +97,15 @@ private struct BoardPainter {
         let course = game.course
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(world.background))
 
-        // 화면에 걸친 줄만 그린다.
-        let leftmost = Int(layout.cameraLeft.rounded(.down)) - 1
-        let rightmost = Int((layout.cameraLeft + layout.visibleSpan).rounded(.up))
-        let rows = (0..<course.rows).filter { row in
-            let along = course.rows - 1 - row
-            return along >= leftmost && along <= rightmost
-        }
-        drawScenery(in: &context, from: leftmost, to: rightmost)
+        // 화면에 걸친 칸만 그린다.
+        let visible = layout.visible
+        drawScenery(in: &context, visible: visible)
 
         var cells: [Cell] = []
-        for row in rows {
-            for col in 0..<Board.cols where course.isWalkable(Cell(col, row)) { cells.append(Cell(col, row)) }
+        for y in visible.y {
+            for x in visible.x {
+                if let cell = course.map.cells[Spot(x: x, y: y)], course.isWalkable(cell) { cells.append(cell) }
+            }
         }
 
         // 바닥: 방과 통로 둘레에 먹선, 타일마다 아랫변에 두께
@@ -139,18 +142,21 @@ private struct BoardPainter {
             // 통로에는 가는 방향 화살표
             if course.isSafe(row: cell.row), !course.isGoal(row: cell.row) {
                 let c = center(cell)
+                let heading = course.map.heading(atRow: cell.row)
                 var arrow = Path()
-                arrow.move(to: CGPoint(x: c.x - side * 0.08, y: c.y - side * 0.14))
-                arrow.addLine(to: CGPoint(x: c.x + side * 0.08, y: c.y))
-                arrow.addLine(to: CGPoint(x: c.x - side * 0.08, y: c.y + side * 0.14))
-                context.stroke(arrow, with: .color(Theme.ink.opacity(0.22)),
+                arrow.move(to: CGPoint(x: -side * 0.08, y: -side * 0.14))
+                arrow.addLine(to: CGPoint(x: side * 0.08, y: 0))
+                arrow.addLine(to: CGPoint(x: -side * 0.08, y: side * 0.14))
+                let turn = CGAffineTransform(translationX: c.x, y: c.y)
+                    .rotated(by: atan2(CGFloat(heading.dy), CGFloat(heading.dx)))
+                context.stroke(arrow.applying(turn), with: .color(Theme.ink.opacity(0.22)),
                                style: StrokeStyle(lineWidth: side * 0.075, lineCap: .round, lineJoin: .round))
             }
         }
 
-        // 골인 깃발: 오른쪽 끝
+        // 골인 깃발: 길의 끝
         let flagSpot = center(Cell(Board.corridor, 0))
-        if flagSpot.x < size.width + side * 2 {
+        if isVisible(Cell(Board.corridor, 0)) {
             let flag = context.resolve(Image("flag"))
             context.draw(flag, in: square(at: CGPoint(x: flagSpot.x + side * 0.12, y: flagSpot.y - side * 0.42), side * 1.5))
         }
@@ -235,8 +241,9 @@ private struct BoardPainter {
         layer.opacity = alpha
         let width = side * (1.0 - 0.05 * hop)
         let height = side * (1.0 + 0.05 * hop)
-        // 걷는 그림은 오른쪽을 본다. 왼쪽(출발점 쪽)으로 갈 때는 뒤집는다.
-        let goingLeft = game.isMoving && !hurt && game.facing.y > 0.3
+        // 걷는 그림은 오른쪽을 본다. 지도에서 왼쪽으로 갈 때는 뒤집는다.
+        let heading = game.course.map.direction(game.facing, atRow: game.playerCell.row)
+        let goingLeft = game.isMoving && !hurt && heading.x < -0.3
         layer.translateBy(x: x, y: y - height * 0.58 - side * 0.1 * hop)
         if goingLeft { layer.scaleBy(x: -1, y: 1) }
         layer.draw(sprite, in: CGRect(x: -width / 2, y: 0, width: width, height: height))
@@ -257,24 +264,22 @@ private struct BoardPainter {
     }
 
     /// 길 밖 빈 땅에 얼룩과 세계별 장식(덤불·선인장·나무…)을 흩어 놓는다.
-    private func drawScenery(in context: inout GraphicsContext, from leftmost: Int, to rightmost: Int) {
+    private func drawScenery(in context: inout GraphicsContext, visible: (x: ClosedRange<Int>, y: ClosedRange<Int>)) {
         let course = game.course
         let decor = context.resolve(Image("decor_\(world.index)"))
-        let lanes = Int((layout.top / side).rounded(.up)) + 1
-        for lane in (-lanes)...(Board.cols - 1 + lanes) {
-            for along in (leftmost - 1)...(rightmost + 1) {
-                let cell = Cell(lane, course.rows - 1 - along)
-                if course.isWalkable(cell) { continue }
-                let o = origin(cell)
-                let spot = CGPoint(x: o.x + side * CGFloat(0.5 + (noise(along, lane, 1) - 0.5) * 0.5),
-                                   y: o.y + side * CGFloat(0.5 + (noise(along, lane, 2) - 0.5) * 0.5))
-                let pick = noise(along, lane, 3)
+        for y in visible.y {
+            for x in visible.x {
+                let cell = course.map.cells[Spot(x: x, y: y)]
+                if let cell, course.isWalkable(cell) { continue }
+                let o = layout.origin(Spot(x: x, y: y))
+                let spot = CGPoint(x: o.x + side * CGFloat(0.5 + (noise(x, y, 1) - 0.5) * 0.5),
+                                   y: o.y + side * CGFloat(0.5 + (noise(x, y, 2) - 0.5) * 0.5))
+                let pick = noise(x, y, 3)
                 // 방 안의 벽 자리는 장식으로 촘촘히 채워 막힌 곳임을 보여 준다.
-                let wall = lane >= 0 && lane < Board.cols && course.zone(atRow: cell.row) != nil
-                if pick < (wall ? 0.7 : 0.12) {
-                    context.draw(decor, in: square(at: spot, side * CGFloat(0.8 + 0.3 * noise(along, lane, 4))))
+                if pick < (cell != nil ? 0.7 : 0.12) {
+                    context.draw(decor, in: square(at: spot, side * CGFloat(0.8 + 0.3 * noise(x, y, 4))))
                 } else if pick < 0.42 {
-                    let width = side * CGFloat(0.25 + 0.45 * noise(along, lane, 4))
+                    let width = side * CGFloat(0.25 + 0.45 * noise(x, y, 4))
                     let patch = CGRect(x: spot.x - width / 2, y: spot.y - width / 4, width: width, height: width / 2)
                     context.fill(Path(ellipseIn: patch), with: .color(world.edge.opacity(0.22)))
                 }

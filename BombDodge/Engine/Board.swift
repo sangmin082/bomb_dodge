@@ -1,7 +1,7 @@
 import Foundation
 
 /// 판 위의 한 칸. row는 가는 방향의 줄로, 골인 지점이 0이고 출발점이 가장 크다. col은 그 줄 안에서의 자리.
-/// 화면에는 눕혀서 그린다: 출발점이 왼쪽, 골인 지점이 오른쪽, col 0이 위.
+/// 엔진은 길을 곧게 편 이 좌표로 굴러가고, 화면에는 `CourseMap`이 펼친 대로 그린다 (통로에서 위·아래·왼쪽으로 꺾인다).
 struct Cell: Hashable {
     var col: Int
     var row: Int

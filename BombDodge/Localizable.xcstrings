@@ -113,6 +113,22 @@
         }
       }
     },
+    "길을 따라 깃발까지 가면 성공입니다. 길은 통로에서 위·아래·왼쪽으로도 꺾입니다." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow the path to the flag to win. The path also bends up, down and left at the corridors."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "길을 따라 깃발까지 가면 성공입니다. 길은 통로에서 위·아래·왼쪽으로도 꺾입니다."
+          }
+        }
+      }
+    },
     "깼을 때 남은 목숨만큼 별을 받습니다. 한 번도 안 맞으면 별 3개!" : {
       "localizations" : {
         "en" : {
@@ -637,22 +653,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "오늘의 피하기, 별 %lld"
-          }
-        }
-      }
-    },
-    "왼쪽에서 출발해 오른쪽 끝 깃발까지 가면 성공입니다." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start on the left and reach the flag at the far right to clear the stage."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "왼쪽에서 출발해 오른쪽 끝 깃발까지 가면 성공입니다."
           }
         }
       }
